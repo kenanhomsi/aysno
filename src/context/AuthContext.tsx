@@ -1,0 +1,271 @@
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { Session, User, AuthError } from '@supabase/supabase-js';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase, isSupabaseConfigured } from '../utils/supabase';
+import { AppUser } from '../types/database';
+
+interface AuthContextType {
+  session: Session | null;
+  user: User | null;
+  appUser: AppUser | null;
+  loading: boolean;
+  signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ error: AuthError | null }>;
+  signOut: () => Promise<void>;
+  refreshAppUser: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [appUser, setAppUser] = useState<AppUser | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const fetchAppUser = async (userId: string) => {
+    if (!isSupabaseConfigured) {
+      setAppUser(null);
+      return;
+    }
+    
+    try {
+      const { data, error } = await supabase
+        .from('app_user')
+        .select('*')
+        .eq('id', userId)
+        .single();
+
+      if (error) {
+        console.error('Error fetching app user:', error);
+        setAppUser(null);
+        return;
+      }
+
+      setAppUser(data);
+    } catch (error) {
+      console.error('Error fetching app user:', error);
+      setAppUser(null);
+    }
+  };
+
+  const refreshAppUser = async () => {
+    if (user?.id) {
+      await fetchAppUser(user.id);
+    }
+  };
+
+  useEffect(() => {
+    // If Supabase is not configured, skip auth initialization
+    if (!isSupabaseConfigured) {
+      console.warn('Supabase not configured, skipping auth initialization');
+      setLoading(false);
+      return;
+    }
+
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (error) {
+        console.error('Error getting session:', error);
+        setLoading(false);
+        return;
+      }
+      setSession(session);
+      setUser(session?.user ?? null);
+      if (session?.user) {
+        fetchAppUser(session.user.id).catch((err) => {
+          console.error('Error fetching app user on init:', err);
+        });
+      }
+      setLoading(false);
+    }).catch((error) => {
+      console.error('Error in getSession:', error);
+      setLoading(false);
+    });
+
+    // Listen for auth changes
+    let subscription: { unsubscribe: () => void } | null = null;
+    
+    try {
+    const {
+        data: { subscription: authSubscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        try {
+      setSession(session);
+      setUser(session?.user ?? null);
+      if (session?.user) {
+        await fetchAppUser(session.user.id);
+      } else {
+        setAppUser(null);
+      }
+        } catch (error) {
+          console.error('Error in auth state change handler:', error);
+        } finally {
+          setLoading(false);
+        }
+      });
+      subscription = authSubscription;
+    } catch (error) {
+      console.error('Error setting up auth listener:', error);
+      setLoading(false);
+    }
+
+    return () => {
+      if (subscription) {
+        try {
+          subscription.unsubscribe();
+        } catch (error) {
+          console.error('Error unsubscribing from auth:', error);
+        }
+      }
+    };
+  }, []);
+
+  const signIn = async (email: string, password: string) => {
+    if (!isSupabaseConfigured) {
+      return { error: { message: 'Supabase is not configured. Please set environment variables.', name: 'ConfigurationError', status: 500 } as AuthError };
+    }
+    
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        return { error };
+      }
+
+      if (data.user) {
+        await fetchAppUser(data.user.id).catch((err) => {
+          console.error('Error fetching app user after sign in:', err);
+        });
+      }
+
+      return { error: null };
+    } catch (error) {
+      return { error: error as AuthError };
+    }
+  };
+
+  const signUp = async (email: string, password: string, fullName: string) => {
+    if (!isSupabaseConfigured) {
+      return { error: { message: 'Supabase is not configured. Please set environment variables.', name: 'ConfigurationError', status: 500 } as AuthError };
+    }
+    
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+          },
+        },
+      });
+
+      if (error) {
+        return { error };
+      }
+
+      // Create app_user record after successful signup
+      // Note: super-admin role cannot be set during registration - it must be assigned manually by an existing super-admin
+      if (data.user) {
+        try {
+          const { error: appUserError } = await supabase
+            .from('app_user')
+            .insert({
+              id: data.user.id,
+              full_name: fullName,
+              role: 'sales_rep', // Default role - super-admin can only be assigned manually
+            });
+
+          if (appUserError) {
+            console.error('Error creating app user:', appUserError);
+            // Don't fail the signup if app_user creation fails
+          } else {
+            await fetchAppUser(data.user.id).catch((err) => {
+              console.error('Error fetching app user after signup:', err);
+            });
+          }
+        } catch (err) {
+          console.error('Error creating app user:', err);
+        }
+      }
+
+      return { error: null };
+    } catch (error) {
+      return { error: error as AuthError };
+    }
+  };
+
+  const signOut = async () => {
+    try {
+      // Clear Supabase session
+      if (isSupabaseConfigured) {
+        await supabase.auth.signOut();
+      }
+      
+      // Clear AsyncStorage manually to ensure complete logout
+      try {
+        const keys = await AsyncStorage.getAllKeys();
+        const supabaseKeys = keys.filter(key => 
+          key.startsWith('sb-') || 
+          key.includes('supabase') || 
+          key.includes('auth')
+        );
+        if (supabaseKeys.length > 0) {
+          await AsyncStorage.multiRemove(supabaseKeys);
+        }
+      } catch (storageError) {
+        console.error('Error clearing AsyncStorage:', storageError);
+      }
+      
+      // Clear all local state immediately
+      setSession(null);
+      setUser(null);
+      setAppUser(null);
+    } catch (error) {
+      console.error('Error signing out:', error);
+      // Even if signout fails, clear local state and storage to ensure logout
+      try {
+        const keys = await AsyncStorage.getAllKeys();
+        const supabaseKeys = keys.filter(key => 
+          key.startsWith('sb-') || 
+          key.includes('supabase') || 
+          key.includes('auth')
+        );
+        if (supabaseKeys.length > 0) {
+          await AsyncStorage.multiRemove(supabaseKeys);
+        }
+      } catch (storageError) {
+        console.error('Error clearing AsyncStorage on error:', storageError);
+      }
+      setSession(null);
+      setUser(null);
+      setAppUser(null);
+    }
+  };
+
+  const value: AuthContextType = {
+    session,
+    user,
+    appUser,
+    loading,
+    signIn,
+    signUp,
+    signOut,
+    refreshAppUser,
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}
+
