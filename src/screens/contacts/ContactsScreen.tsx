@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, TextStyle, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenShell from '../../components/ScreenShell';
 import FadeInUp from '../../components/FadeInUp';
@@ -9,15 +9,20 @@ import { useContacts } from '../../hooks/useContacts';
 import { useCompanies } from '../../hooks/useCompanies';
 import { useAuth } from '../../hooks/useAuth';
 import { Contact } from '../../types/database';
+import { useToast } from '../../context/ToastContext';
+import { useConfirmDeleteWithUndo } from '../../hooks/useConfirmDeleteWithUndo';
 
 export default function ContactsScreen() {
-  const { contacts, loading, createContact, updateContact } = useContacts();
-  const { companies } = useCompanies();
-  const { user } = useAuth();
+  const { contacts, loading, refetch: refetchContacts, createContact, updateContact, deleteContact } = useContacts();
+  const { companies, refetch: refetchCompanies } = useCompanies();
+  const { user, appUser } = useAuth();
+  const { showError } = useToast();
+  const { confirmDeleteWithUndo } = useConfirmDeleteWithUndo();
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [companyPickerVisible, setCompanyPickerVisible] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [form, setForm] = useState({
     first_name: '',
     last_name: '',
@@ -30,8 +35,13 @@ export default function ContactsScreen() {
     is_decision_maker: false,
   });
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
+  const isRTL = i18n.language === 'ar';
+  const baseTextDirection: TextStyle = { writingDirection: isRTL ? 'rtl' : 'ltr' };
+  const startTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'right' : 'left' };
+  const endTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'left' : 'right' };
+  const isAdmin = appUser?.role === 'admin' || appUser?.role === 'super-admin';
 
   const openAdd = () => {
     setEditingId(null);
@@ -101,7 +111,7 @@ export default function ContactsScreen() {
       if (editingId) {
         const { error } = await updateContact(editingId, contactData);
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to update contact');
+          showError(error.message || 'Failed to update contact');
         } else {
           setModalVisible(false);
         }
@@ -111,26 +121,67 @@ export default function ContactsScreen() {
           owner_id: user?.id || null,
         });
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to create contact');
+          showError(error.message || 'Failed to create contact');
         } else {
           setModalVisible(false);
         }
       }
     } catch (error: any) {
-      Alert.alert(t('common.error') || 'Error', error.message || 'An error occurred');
+      showError(error.message || 'An error occurred');
     } finally {
       setSaving(false);
     }
   };
 
+  const handleDelete = (contact: Contact) => {
+    if (!isAdmin) {
+      showError(t('common.notAuthorized') || 'Only administrators can delete items');
+      return;
+    }
+
+    confirmDeleteWithUndo({
+      confirmTitle: t('common.delete') || 'Delete',
+      confirmMessage:
+        t('contacts.deleteConfirm') ||
+        `Are you sure you want to delete ${contact.first_name}?`,
+      cancelLabel: t('common.cancel') || 'Cancel',
+      confirmLabel: t('common.delete') || 'Delete',
+      successMessage: t('contacts.deleted') || 'Contact deleted',
+      undoSuccessMessage: t('contacts.restored') || 'Contact restored',
+      deleteAction: () => deleteContact(contact.id),
+      restoreAction: () =>
+        createContact({
+          first_name: contact.first_name,
+          last_name: contact.last_name,
+          company_id: contact.company_id,
+          job_title: contact.job_title,
+          email: contact.email,
+          phone: contact.phone,
+          mobile: contact.mobile,
+          whatsapp: contact.whatsapp,
+          is_decision_maker: contact.is_decision_maker,
+          owner_id: contact.owner_id || user?.id || null,
+        }),
+    });
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([refetchContacts(), refetchCompanies()]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <ScreenShell>
-      <View style={styles.header}>
+      <View style={[styles.header, isRTL && styles.rowReverse]}>
         <View>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>
+          <Text style={[styles.title, { color: colors.textPrimary }, startTextAlign]}>
             {t('contacts.title')}
           </Text>
-          <Text style={[styles.count, { color: colors.textMuted }]}>
+          <Text style={[styles.count, { color: colors.textMuted }, startTextAlign]}>
             {t('contacts.countLabel', { count: contacts.length })}
           </Text>
         </View>
@@ -141,62 +192,86 @@ export default function ContactsScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.tableHeader}>
-        <Text style={styles.colHeader}>
+      <View style={[styles.tableHeader, isRTL && styles.rowReverse]}>
+        <Text style={[styles.colHeader, startTextAlign]}>
           {t('contacts.table.name')}
         </Text>
-        <Text style={styles.colHeader}>
+        <Text style={[styles.colHeader, startTextAlign]}>
           {t('contacts.table.company')}
         </Text>
-        <Text style={[styles.colHeader, { textAlign: 'right' }]}>
+        <Text style={[styles.colHeader, endTextAlign]}>
           {t('contacts.table.role')}
         </Text>
       </View>
 
-      {loading ? (
-        <View style={styles.emptyContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : contacts.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-            {t('contacts.noContacts') || 'No contacts yet'}
-          </Text>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.listContent}>
-          {contacts.map((c, index) => (
+      <ScrollView
+        contentContainerStyle={[
+          styles.listContent,
+          (loading || contacts.length === 0) && styles.emptyScrollContent,
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {loading ? (
+          <View style={styles.emptyContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : contacts.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              {t('contacts.noContacts') || 'No contacts yet'}
+            </Text>
+          </View>
+        ) : (
+          contacts.map((c, index) => (
             <FadeInUp key={c.id} delay={60 * index}>
               <Pressable
                 style={[
                   styles.card,
+                  isRTL && styles.rowReverse,
                   { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
                 ]}
                 onPress={() => openEdit(c)}
               >
-                <View style={{ flex: 2 }}>
-                  <Text style={[styles.name, { color: colors.textPrimary }]}>
+                <View style={{ flex: 2, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+                  <Text style={[styles.name, { color: colors.textPrimary }, startTextAlign]}>
                     {`${c.first_name} ${c.last_name || ''}`.trim()}
                   </Text>
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>
+                  <Text style={[styles.meta, { color: colors.textMuted }, startTextAlign]}>
                     {c.job_title || '-'}
                   </Text>
                 </View>
-                <View style={{ flex: 2 }}>
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>
+                <View style={{ flex: 2, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+                  <Text style={[styles.meta, { color: colors.textMuted }, startTextAlign]}>
                     {getCompanyName(c.company_id)}
                   </Text>
                 </View>
-                <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                  <Text style={[styles.statusBadge, { color: '#22c55e' }]}>
+                <View
+                  style={[
+                    styles.actionRow,
+                    { justifyContent: isRTL ? 'flex-start' : 'flex-end' },
+                  ]}
+                >
+                  <Text style={[styles.statusBadge, { color: '#22c55e' }, endTextAlign]}>
                     {t('contacts.badge.contact') || 'Contact'}
                   </Text>
+                  {isAdmin && (
+                    <TouchableOpacity onPress={() => handleDelete(c)} style={styles.iconButton}>
+                      <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </Pressable>
             </FadeInUp>
-          ))}
-        </ScrollView>
-      )}
+          ))
+        )}
+      </ScrollView>
 
       <Modal
         transparent
@@ -412,8 +487,8 @@ export default function ContactsScreen() {
                     style={[
                       styles.pickerItem,
                       form.company_id === company.id && styles.pickerItemSelected,
-                      { 
-                        borderBottomColor: colors.cardBorder 
+                      {
+                        borderBottomColor: colors.cardBorder
                       }
                     ]}
                     onPress={() => handleSelectCompany(company.id)}
@@ -450,6 +525,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  rowReverse: {
+    flexDirection: 'row-reverse',
+  },
   tableHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -462,6 +540,10 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 24,
     gap: 8,
+  },
+  emptyScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   card: {
     flexDirection: 'row',
@@ -482,6 +564,15 @@ const styles = StyleSheet.create({
     color: '#22c55e',
     fontSize: 12,
     fontWeight: '600',
+  },
+  actionRow: {
+    flex: 1,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  iconButton: {
+    padding: 6,
   },
   addButton: {
     paddingHorizontal: 12,

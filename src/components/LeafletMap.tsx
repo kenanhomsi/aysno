@@ -1,5 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, Text, Platform } from 'react-native';
+import { WebView } from 'react-native-webview';
+import * as Location from 'expo-location';
 import { useTheme } from '../state/ThemeContext';
 import { Company } from '../types/database';
 
@@ -10,28 +12,46 @@ interface LeafletMapProps {
   companies?: Company[];
 }
 
-let MapViewNative: any = null;
-let MarkerNative: any = null;
-let PROVIDER_GOOGLE: any = null;
-let mapsLoadError: Error | null = null;
-
-if (Platform.OS !== 'web') {
-  try {
-    const Maps = require('react-native-maps');
-    MapViewNative = Maps.default;
-    MarkerNative = Maps.Marker;
-    PROVIDER_GOOGLE = Maps.PROVIDER_GOOGLE;
-  } catch (error) {
-    mapsLoadError = error as Error;
-    console.warn('react-native-maps is not available on this build:', error);
-  }
-}
-
 export default function LeafletMap({
   height = 300,
+  showUserLocation = false,
   companies = [],
 }: LeafletMapProps) {
   const { colors } = useTheme();
+  const [userCoords, setUserCoords] = useState<{ latitude: number; longitude: number } | null>(
+    null,
+  );
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    if (!showUserLocation) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          setLocationError('Location permission denied');
+          return;
+        }
+        const loc = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        if (cancelled) return;
+        setUserCoords({
+          latitude: loc.coords.latitude,
+          longitude: loc.coords.longitude,
+        });
+      } catch {
+        setLocationError('Failed to get location');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showUserLocation]);
 
   const companiesWithLocation = useMemo(
     () =>
@@ -45,78 +65,118 @@ export default function LeafletMap({
     [companies],
   );
 
-  // Fallback when react-native-maps is not available (e.g. Expo Go) or failed to load
-  if (!MapViewNative || !MarkerNative) {
+  // Web platform - this component shouldn't be used on web, but handle gracefully
+  if (Platform.OS === 'web') {
     return (
       <View style={[styles.container, { height }]}>
         <View style={styles.placeholderContainer}>
           <Text style={[styles.placeholderText, { color: colors.textMuted }]}>
-            {mapsLoadError
-              ? 'Map module failed to load. Please install the release build.'
-              : 'Map is not available in this build. Install the native app build to see company locations.'}
+            Use LeafletMap.web.tsx for web platform
           </Text>
         </View>
       </View>
     );
   }
 
-  const initialRegion = useMemo(() => {
+  const center = useMemo(() => {
     if (companiesWithLocation.length > 0) {
       const first = companiesWithLocation[0];
-      return {
-        latitude: first.latitude as number,
-        longitude: first.longitude as number,
-        latitudeDelta: 0.2,
-        longitudeDelta: 0.2,
-      };
+      return { latitude: first.latitude as number, longitude: first.longitude as number, zoom: 11 };
     }
+    if (userCoords) {
+      return { latitude: userCoords.latitude, longitude: userCoords.longitude, zoom: 14 };
+    }
+    return { latitude: 33.5138, longitude: 36.2765, zoom: 10 };
+  }, [companiesWithLocation, userCoords]);
 
-    // Default: Damascus region
-    return {
-      latitude: 33.5138,
-      longitude: 36.2765,
-      latitudeDelta: 0.5,
-      longitudeDelta: 0.5,
-    };
-  }, [companiesWithLocation]);
+  const html = useMemo(() => {
+    const markers = companiesWithLocation.map((c) => ({
+      id: c.id,
+      name: c.name ?? '',
+      lat: c.latitude as number,
+      lng: c.longitude as number,
+      desc:
+        c.address ||
+        [c.city, c.country].filter(Boolean).join(', ') ||
+        '',
+    }));
 
-  try {
-    return (
-      <View style={[styles.container, { height }]}>
-        <MapViewNative
-          style={styles.map}
-          provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
-          initialRegion={initialRegion}
-        >
-          {companiesWithLocation.map((company) => (
-            <MarkerNative
-              key={company.id}
-              coordinate={{
-                latitude: company.latitude as number,
-                longitude: company.longitude as number,
-              }}
-              title={company.name}
-              description={
-                company.address ||
-                [company.city, company.country].filter(Boolean).join(', ')
-              }
-            />
-          ))}
-        </MapViewNative>
-      </View>
-    );
-  } catch (err) {
-    console.error('Map rendering error (native):', err);
-    return (
-      <View style={[styles.container, { height }]}>
-        <View style={styles.placeholderContainer}>
+    const you = userCoords ? { lat: userCoords.latitude, lng: userCoords.longitude } : null;
+
+    // NOTE: This is a self-contained Leaflet map rendered in a WebView.
+    // No Google Maps key, no paid services: tiles come from OpenStreetMap.
+    return `<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+      html, body { height: 100%; margin: 0; padding: 0; background: transparent; }
+      #map { height: 100%; width: 100%; }
+      .leaflet-container { background: #e5e7eb; }
+      .leaflet-control-attribution { font-size: 10px; }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+      const center = ${JSON.stringify(center)};
+      const markers = ${JSON.stringify(markers)};
+      const you = ${JSON.stringify(you)};
+
+      const map = L.map('map', { zoomControl: true }).setView([center.latitude, center.longitude], center.zoom);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      function safeText(v) {
+        return String(v || '').replace(/[&<>"']/g, s => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[s]));
+      }
+
+      markers.forEach(m => {
+        const popup = '<b>' + safeText(m.name) + '</b>' + (m.desc ? '<br />' + safeText(m.desc) : '');
+        L.marker([m.lat, m.lng]).addTo(map).bindPopup(popup);
+      });
+
+      if (you) {
+        L.circleMarker([you.lat, you.lng], {
+          radius: 7,
+          color: '#2563eb',
+          fillColor: '#3b82f6',
+          fillOpacity: 0.9
+        }).addTo(map).bindPopup('You are here');
+      }
+    </script>
+  </body>
+</html>`;
+  }, [center, companiesWithLocation, userCoords]);
+
+  return (
+    <View style={[styles.container, { height }]}>
+      <WebView
+        originWhitelist={['*']}
+        source={{ html }}
+        style={styles.map}
+        javaScriptEnabled
+        domStorageEnabled
+        cacheEnabled
+        androidLayerType="hardware"
+      />
+      {locationError ? (
+        <View style={styles.nativeOverlay} pointerEvents="none">
           <Text style={[styles.placeholderText, { color: colors.textMuted }]}>
-            Map failed to render on this device. Please try again later.
+            {locationError}
           </Text>
         </View>
-      </View>
-    );
-  }
+      ) : null}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -128,6 +188,13 @@ const styles = StyleSheet.create({
   map: {
     width: '100%',
     height: '100%',
+  },
+  nativeOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.06)',
+    padding: 16,
   },
   placeholderContainer: {
     flex: 1,

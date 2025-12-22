@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, TextStyle, RefreshControl } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import ScreenShell from '../../components/ScreenShell';
 import FadeInUp from '../../components/FadeInUp';
 import { useTranslation } from 'react-i18next';
@@ -9,13 +10,18 @@ import { useAuth } from '../../hooks/useAuth';
 import { Company } from '../../types/database';
 import { geocodeAddress, reverseGeocode } from '../../utils/geocoding';
 import LocationPickerMap from '../../components/LocationPickerMap';
+import { useToast } from '../../context/ToastContext';
+import { useConfirmDeleteWithUndo } from '../../hooks/useConfirmDeleteWithUndo';
 
 export default function CompaniesScreen() {
-  const { companies, loading, createCompany, updateCompany, deleteCompany } = useCompanies();
-  const { user } = useAuth();
+  const { companies, loading, refetch, createCompany, updateCompany, deleteCompany } = useCompanies();
+  const { user, appUser } = useAuth();
+  const { showError } = useToast();
+  const { confirmDeleteWithUndo } = useConfirmDeleteWithUndo();
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [form, setForm] = useState({
     name: '',
     industry: '',
@@ -32,15 +38,21 @@ export default function CompaniesScreen() {
     longitude: null as number | null,
   });
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
+  const isRTL = i18n.language === 'ar';
+  const baseTextDirection: TextStyle = { writingDirection: isRTL ? 'rtl' : 'ltr' };
+  const startTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'right' : 'left' };
+  const endTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'left' : 'right' };
+  const isAdmin = appUser?.role === 'admin' || appUser?.role === 'super-admin';
+  const sizeOptions = ['large', 'medium', 'small'];
 
   const openAdd = () => {
     setEditingId(null);
-    setForm({ 
-      name: '', 
-      industry: '', 
-      size_label: '', 
+    setForm({
+      name: '',
+      industry: '',
+      size_label: '',
       country: '',
       website: '',
       phone: '',
@@ -96,7 +108,7 @@ export default function CompaniesScreen() {
               form.city?.trim() || undefined,
               form.country?.trim() || undefined
             );
-            
+
             if (geocodeResult) {
               latitude = geocodeResult.latitude;
               longitude = geocodeResult.longitude;
@@ -131,7 +143,7 @@ export default function CompaniesScreen() {
         const { data, error } = await updateCompany(editingId, companyData);
         if (error) {
           console.error('Update company error:', error);
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to update company');
+          showError(error.message || 'Failed to update company');
         } else {
           setModalVisible(false);
           setForm({ name: '', industry: '', size_label: '', country: '', website: '', phone: '', email: '', city: '', address: '', status: 'prospect', source: '', latitude: null, longitude: null });
@@ -145,7 +157,7 @@ export default function CompaniesScreen() {
         const { data, error } = await createCompany(createData);
         if (error) {
           console.error('Create company error:', error);
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to create company');
+          showError(error.message || 'Failed to create company');
         } else {
           console.log('Company created successfully:', data);
           setModalVisible(false);
@@ -154,20 +166,65 @@ export default function CompaniesScreen() {
       }
     } catch (error: any) {
       console.error('Unexpected error in handleSave:', error);
-      Alert.alert(t('common.error') || 'Error', error?.message || 'An unexpected error occurred');
+      showError(error?.message || 'An unexpected error occurred');
     } finally {
       setSaving(false);
     }
   };
 
+  const handleDelete = (company: Company) => {
+    if (!isAdmin) {
+      showError(t('common.notAuthorized') || 'Only administrators can delete items');
+      return;
+    }
+
+    confirmDeleteWithUndo({
+      confirmTitle: t('common.delete') || 'Delete',
+      confirmMessage:
+        t('companies.deleteConfirm') ||
+        `Are you sure you want to delete ${company.name}?`,
+      cancelLabel: t('common.cancel') || 'Cancel',
+      confirmLabel: t('common.delete') || 'Delete',
+      successMessage: t('companies.deleted') || 'Company deleted',
+      undoSuccessMessage: t('companies.restored') || 'Company restored',
+      deleteAction: () => deleteCompany(company.id),
+      restoreAction: () =>
+        createCompany({
+          name: company.name,
+          industry: company.industry,
+          size_label: company.size_label,
+          country: company.country,
+          website: company.website,
+          phone: company.phone,
+          email: company.email,
+          city: company.city,
+          address: company.address,
+          status: company.status,
+          source: company.source,
+          latitude: company.latitude,
+          longitude: company.longitude,
+          owner_id: company.owner_id || user?.id || null,
+        }),
+    });
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <ScreenShell>
-      <View style={styles.header}>
+      <View style={[styles.header, isRTL && styles.rowReverse]}>
         <View>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>
+          <Text style={[styles.title, { color: colors.textPrimary }, startTextAlign]}>
             {t('companies.title')}
           </Text>
-          <Text style={[styles.count, { color: colors.textMuted }]}>
+          <Text style={[styles.count, { color: colors.textMuted }, startTextAlign]}>
             {t('companies.countLabel', { count: companies.length })}
           </Text>
         </View>
@@ -178,60 +235,84 @@ export default function CompaniesScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.tableHeader}>
-        <Text style={[styles.colHeader, { flex: 2 }]}>
+      <View style={[styles.tableHeader, isRTL && styles.rowReverse]}>
+        <Text style={[styles.colHeader, { flex: 2 }, startTextAlign]}>
           {t('companies.table.name')}
         </Text>
-        <Text style={styles.colHeader}>
+        <Text style={[styles.colHeader, startTextAlign]}>
           {t('companies.table.industry')}
         </Text>
-        <Text style={styles.colHeader}>
+        <Text style={[styles.colHeader, endTextAlign]}>
           {t('companies.table.size')}
         </Text>
       </View>
 
-      {loading ? (
-        <View style={styles.emptyContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : companies.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-            {t('companies.noCompanies') || 'No companies yet'}
-          </Text>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.listContent}>
-          {companies.map((c, index) => (
+      <ScrollView
+        contentContainerStyle={[
+          styles.listContent,
+          (loading || companies.length === 0) && styles.emptyScrollContent,
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {loading ? (
+          <View style={styles.emptyContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : companies.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              {t('companies.noCompanies') || 'No companies yet'}
+            </Text>
+          </View>
+        ) : (
+          companies.map((c, index) => (
             <FadeInUp key={c.id} delay={60 * index}>
               <Pressable
                 style={[
                   styles.card,
+                  isRTL && styles.rowReverse,
                   { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
                 ]}
                 onPress={() => openEdit(c)}
               >
-                <View style={{ flex: 2 }}>
-                  <Text style={[styles.companyName, { color: colors.textPrimary }]}>
+                <View style={{ flex: 2, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+                  <Text style={[styles.companyName, { color: colors.textPrimary }, startTextAlign]}>
                     {c.name}
                   </Text>
-                  <Text style={[styles.companyMeta, { color: colors.textMuted }]}>
+                  <Text style={[styles.companyMeta, { color: colors.textMuted }, startTextAlign]}>
                     {c.country || '-'}
                   </Text>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.companyMeta, { color: colors.textMuted }]}>
+                <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+                  <Text style={[styles.companyMeta, { color: colors.textMuted }, startTextAlign]}>
                     {c.industry || '-'}
                   </Text>
                 </View>
-                <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                  <Text style={styles.sizeBadge}>{c.size_label || '-'}</Text>
+                <View
+                  style={[
+                    styles.actionCell,
+                    { justifyContent: isRTL ? 'flex-start' : 'flex-end' },
+                  ]}
+                >
+                  <Text style={[styles.sizeBadge, endTextAlign]}>{c.size_label || '-'}</Text>
+                  {isAdmin && (
+                    <TouchableOpacity onPress={() => handleDelete(c)} style={styles.iconButton}>
+                      <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </Pressable>
             </FadeInUp>
-          ))}
-        </ScrollView>
-      )}
+          ))
+        )}
+      </ScrollView>
 
       <Modal
         transparent
@@ -268,28 +349,37 @@ export default function CompaniesScreen() {
 
               <View style={styles.modalField}>
                 <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                  {t('companies.modal.industry')}
-                </Text>
-                <TextInput
-                  style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                  placeholder={t('companies.modal.industryPlaceholder')}
-                  placeholderTextColor="#6b7280"
-                  value={form.industry}
-                  onChangeText={(text) => setForm((f) => ({ ...f, industry: text }))}
-                />
-              </View>
-
-              <View style={styles.modalField}>
-                <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
                   {t('companies.modal.size')}
                 </Text>
-                <TextInput
-                  style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                  placeholder={t('companies.modal.sizePlaceholder')}
-                  placeholderTextColor="#6b7280"
-                  value={form.size_label}
-                  onChangeText={(text) => setForm((f) => ({ ...f, size_label: text }))}
-                />
+                <View style={[styles.segmentedGroup, { borderColor: colors.cardBorder }]}>
+                  {sizeOptions.map((option, idx) => {
+                    const isSelected = form.size_label === option;
+                    return (
+                      <TouchableOpacity
+                        key={option}
+                        style={[
+                          styles.segmentedOption,
+                          idx === 0 && styles.segmentedOptionFirst,
+                          idx === sizeOptions.length - 1 && styles.segmentedOptionLast,
+                          {
+                            backgroundColor: isSelected ? colors.primary : colors.cardBg,
+                            borderColor: colors.cardBorder,
+                          },
+                        ]}
+                        onPress={() => setForm((f) => ({ ...f, size_label: option }))}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentedOptionText,
+                            { color: isSelected ? '#fff' : colors.textPrimary },
+                          ]}
+                        >
+                          {option.charAt(0).toUpperCase() + option.slice(1)}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
 
               <View style={styles.modalField}>
@@ -346,7 +436,7 @@ export default function CompaniesScreen() {
                   longitude={form.longitude}
                   onLocationSelect={async (lat, lng) => {
                     setForm((f) => ({ ...f, latitude: lat, longitude: lng }));
-                    
+
                     // Try to get address from coordinates (reverse geocoding)
                     try {
                       const address = await reverseGeocode(lat, lng);
@@ -485,6 +575,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  rowReverse: {
+    flexDirection: 'row-reverse',
+  },
   tableHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -497,6 +590,10 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 24,
     gap: 8,
+  },
+  emptyScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   card: {
     flexDirection: 'row',
@@ -517,6 +614,15 @@ const styles = StyleSheet.create({
     color: '#c4b5fd',
     fontSize: 12,
     fontWeight: '600',
+  },
+  iconButton: {
+    padding: 6,
+  },
+  actionCell: {
+    flex: 1,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
   },
   addButton: {
     paddingHorizontal: 12,
@@ -600,6 +706,33 @@ const styles = StyleSheet.create({
   },
   modalButtonPrimaryText: {
     color: '#f9fafb',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  segmentedGroup: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  segmentedOption: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderRightWidth: 1,
+  },
+  segmentedOptionFirst: {
+    borderTopLeftRadius: 10,
+    borderBottomLeftRadius: 10,
+  },
+  segmentedOptionLast: {
+    borderTopRightRadius: 10,
+    borderBottomRightRadius: 10,
+    borderRightWidth: 0,
+  },
+  segmentedOptionText: {
     fontSize: 13,
     fontWeight: '600',
   },

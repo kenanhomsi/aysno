@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, TextStyle, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenShell from '../../components/ScreenShell';
 import FadeInUp from '../../components/FadeInUp';
@@ -11,16 +11,22 @@ import { useContacts } from '../../hooks/useContacts';
 import { useOpportunities } from '../../hooks/useOpportunities';
 import { useAuth } from '../../hooks/useAuth';
 import { Activity } from '../../types/database';
+import { useToast } from '../../context/ToastContext';
+import { useConfirmDeleteWithUndo } from '../../hooks/useConfirmDeleteWithUndo';
+import DatePickerField from '../../components/DatePickerField';
 
 export default function ActivitiesScreen() {
-  const { activities, activityTypes, loading, createActivity, updateActivity, deleteActivity } = useActivities();
-  const { companies } = useCompanies();
-  const { contacts } = useContacts();
-  const { opportunities } = useOpportunities();
-  const { user } = useAuth();
+  const { activities, activityTypes, loading, refetch: refetchActivities, createActivity, updateActivity, deleteActivity } = useActivities();
+  const { companies, refetch: refetchCompanies } = useCompanies();
+  const { contacts, refetch: refetchContacts } = useContacts();
+  const { opportunities, refetch: refetchOpportunities } = useOpportunities();
+  const { user, appUser } = useAuth();
+  const { showError } = useToast();
+  const { confirmDeleteWithUndo } = useConfirmDeleteWithUndo();
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [companyPickerVisible, setCompanyPickerVisible] = useState(false);
   const [contactPickerVisible, setContactPickerVisible] = useState(false);
   const [opportunityPickerVisible, setOpportunityPickerVisible] = useState(false);
@@ -41,8 +47,13 @@ export default function ActivitiesScreen() {
     assigned_to: '',
   });
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
+  const isRTL = i18n.language === 'ar';
+  const baseTextDirection: TextStyle = { writingDirection: isRTL ? 'rtl' : 'ltr' };
+  const startTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'right' : 'left' };
+  const endTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'left' : 'right' };
+  const isAdmin = appUser?.role === 'admin' || appUser?.role === 'super-admin';
 
   const getCompanyName = (companyId: string) => {
     const company = companies.find((c) => c.id === companyId);
@@ -154,53 +165,80 @@ export default function ActivitiesScreen() {
       if (editingId) {
         const { error } = await updateActivity(editingId, data);
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to update activity');
+          showError(error.message || 'Failed to update activity');
         } else {
           setModalVisible(false);
         }
       } else {
         const { error } = await createActivity(data);
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to create activity');
+          showError(error.message || 'Failed to create activity');
         } else {
           setModalVisible(false);
         }
       }
     } catch (error: any) {
-      Alert.alert(t('common.error') || 'Error', error.message || 'An error occurred');
+      showError(error.message || 'An error occurred');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = (activity: Activity) => {
-    Alert.alert(
-      t('common.delete') || 'Delete',
-      t('activities.deleteConfirm') || `Are you sure you want to delete this activity?`,
-      [
-        { text: t('common.cancel') || 'Cancel', style: 'cancel' },
-        {
-          text: t('common.delete') || 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            const { error } = await deleteActivity(activity.id);
-            if (error) {
-              Alert.alert(t('common.error') || 'Error', error.message || 'Failed to delete activity');
-            }
-          },
-        },
-      ]
-    );
+    if (!isAdmin) {
+      showError(t('common.notAuthorized') || 'Only administrators can delete items');
+      return;
+    }
+
+    confirmDeleteWithUndo({
+      confirmTitle: t('common.delete') || 'Delete',
+      confirmMessage: t('activities.deleteConfirm') || 'Are you sure you want to delete this activity?',
+      cancelLabel: t('common.cancel') || 'Cancel',
+      confirmLabel: t('common.delete') || 'Delete',
+      successMessage: t('activities.deleted') || 'Activity deleted',
+      undoSuccessMessage: t('activities.restored') || 'Activity restored',
+      deleteAction: () => deleteActivity(activity.id),
+      restoreAction: () =>
+        createActivity({
+          company_id: activity.company_id,
+          contact_id: activity.contact_id,
+          opportunity_id: activity.opportunity_id,
+          type_id: activity.type_id,
+          subject: activity.subject,
+          description: activity.description,
+          due_at: activity.due_at,
+          start_at: activity.start_at,
+          end_at: activity.end_at,
+          status: activity.status,
+          outcome: activity.outcome,
+          assigned_to: activity.assigned_to,
+          created_by: activity.created_by || user?.id || null,
+        }),
+    });
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetchActivities(),
+        refetchCompanies(),
+        refetchContacts(),
+        refetchOpportunities(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
     <ScreenShell>
-      <View style={styles.header}>
+      <View style={[styles.header, isRTL && styles.rowReverse]}>
         <View>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>
+          <Text style={[styles.title, { color: colors.textPrimary }, startTextAlign]}>
             {t('activities.title') || 'Activities'}
           </Text>
-          <Text style={[styles.count, { color: colors.textMuted }]}>
+          <Text style={[styles.count, { color: colors.textMuted }, startTextAlign]}>
             {t('activities.countLabel', { count: activities.length }) || `${activities.length} total`}
           </Text>
         </View>
@@ -211,50 +249,69 @@ export default function ActivitiesScreen() {
         </TouchableOpacity>
       </View>
 
-      {loading ? (
-        <View style={styles.emptyContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : activities.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-            {t('activities.noActivities') || 'No activities yet'}
-          </Text>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.listContent}>
-          {activities.map((a, index) => (
+      <ScrollView
+        contentContainerStyle={[
+          styles.listContent,
+          (loading || activities.length === 0) && styles.emptyScrollContent,
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {loading ? (
+          <View style={styles.emptyContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : activities.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              {t('activities.noActivities') || 'No activities yet'}
+            </Text>
+          </View>
+        ) : (
+          activities.map((a, index) => (
             <FadeInUp key={a.id} delay={60 * index}>
               <Pressable
                 style={[
                   styles.card,
+                  isRTL && styles.rowReverse,
                   { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
                 ]}
                 onPress={() => openEdit(a)}
               >
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.subject, { color: colors.textPrimary }]}>
+                <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+                  <Text style={[styles.subject, { color: colors.textPrimary }, startTextAlign]}>
                     {a.subject}
                   </Text>
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>
+                  <Text style={[styles.meta, { color: colors.textMuted }, startTextAlign]}>
                     {getCompanyName(a.company_id)} • {getActivityTypeName(a.type_id)}
                   </Text>
                   {a.due_at && (
-                    <Text style={[styles.meta, { color: colors.textMuted }]}>
+                    <Text style={[styles.meta, { color: colors.textMuted }, startTextAlign]}>
                       {(t('activities.modal.dueDate') || 'Due Date') +
                         ': ' +
                         new Date(a.due_at).toLocaleDateString()}
                     </Text>
                   )}
                 </View>
-                <TouchableOpacity onPress={() => handleDelete(a)} style={styles.deleteButton}>
-                  <Ionicons name="trash-outline" size={18} color="#ef4444" />
-                </TouchableOpacity>
+                {isAdmin && (
+                  <TouchableOpacity
+                    onPress={() => handleDelete(a)}
+                    style={[styles.deleteButton, isRTL && styles.rowReverse]}
+                  >
+                    <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                  </TouchableOpacity>
+                )}
               </Pressable>
             </FadeInUp>
-          ))}
-        </ScrollView>
-      )}
+          ))
+        )}
+      </ScrollView>
 
       <Modal
         transparent
@@ -322,8 +379,8 @@ export default function ActivitiesScreen() {
                     {!form.company_id
                       ? (t('activities.modal.selectCompanyFirst') || 'Select company first')
                       : form.contact_id
-                      ? getContactName(form.contact_id)
-                      : (t('activities.modal.contactPlaceholder') || 'Select Contact (Optional)')}
+                        ? getContactName(form.contact_id)
+                        : (t('activities.modal.contactPlaceholder') || 'Select Contact (Optional)')}
                   </Text>
                   <Ionicons name="chevron-down" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
@@ -406,44 +463,47 @@ export default function ActivitiesScreen() {
                 />
               </View>
 
-              <View style={styles.modalField}>
-                <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                  {t('activities.modal.dueDate') || 'Due Date'}
-                </Text>
-                <TextInput
-                  style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#6b7280"
-                  value={form.due_at}
-                  onChangeText={(text) => setForm((f) => ({ ...f, due_at: text }))}
-                />
-              </View>
+              <DatePickerField
+                label={t('activities.modal.dueDate') || 'Due Date'}
+                value={form.due_at}
+                onChange={(date) => setForm((f) => ({ ...f, due_at: date }))}
+                placeholder="YYYY-MM-DD"
+                colors={colors}
+                containerStyle={styles.modalField}
+                labelStyle={{ ...styles.modalLabel, color: colors.textMuted }}
+                inputStyle={styles.modalInput}
+                textStyle={{ color: colors.textPrimary }}
+                placeholderColor="#6b7280"
+                startTextAlign={startTextAlign}
+              />
 
-              <View style={styles.modalField}>
-                <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                  {t('activities.modal.startDate') || 'Start Date'}
-                </Text>
-                <TextInput
-                  style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#6b7280"
-                  value={form.start_at}
-                  onChangeText={(text) => setForm((f) => ({ ...f, start_at: text }))}
-                />
-              </View>
+              <DatePickerField
+                label={t('activities.modal.startDate') || 'Start Date'}
+                value={form.start_at}
+                onChange={(date) => setForm((f) => ({ ...f, start_at: date }))}
+                placeholder="YYYY-MM-DD"
+                colors={colors}
+                containerStyle={styles.modalField}
+                labelStyle={{ ...styles.modalLabel, color: colors.textMuted }}
+                inputStyle={styles.modalInput}
+                textStyle={{ color: colors.textPrimary }}
+                placeholderColor="#6b7280"
+                startTextAlign={startTextAlign}
+              />
 
-              <View style={styles.modalField}>
-                <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                  {t('activities.modal.endDate') || 'End Date'}
-                </Text>
-                <TextInput
-                  style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#6b7280"
-                  value={form.end_at}
-                  onChangeText={(text) => setForm((f) => ({ ...f, end_at: text }))}
-                />
-              </View>
+              <DatePickerField
+                label={t('activities.modal.endDate') || 'End Date'}
+                value={form.end_at}
+                onChange={(date) => setForm((f) => ({ ...f, end_at: date }))}
+                placeholder="YYYY-MM-DD"
+                colors={colors}
+                containerStyle={styles.modalField}
+                labelStyle={{ ...styles.modalLabel, color: colors.textMuted }}
+                inputStyle={styles.modalInput}
+                textStyle={{ color: colors.textPrimary }}
+                placeholderColor="#6b7280"
+                startTextAlign={startTextAlign}
+              />
 
               <View style={styles.modalField}>
                 <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
@@ -746,9 +806,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  rowReverse: {
+    flexDirection: 'row-reverse',
+  },
   listContent: {
     paddingBottom: 24,
     gap: 8,
+  },
+  emptyScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   card: {
     flexDirection: 'row',

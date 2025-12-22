@@ -3,6 +3,7 @@ import { Session, User, AuthError } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from '../utils/supabase';
 import { AppUser } from '../types/database';
+import { registerForPushNotificationsAsync } from '../utils/pushNotifications';
 
 interface AuthContextType {
   session: Session | null;
@@ -89,14 +90,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
     const {
         data: { subscription: authSubscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
         try {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        await fetchAppUser(session.user.id);
-      } else {
+      // On SIGNED_OUT event, ensure we clear everything
+      if (event === 'SIGNED_OUT' || !session) {
+        setSession(null);
+        setUser(null);
         setAppUser(null);
+      } else {
+        setSession(session);
+        setUser(session?.user ?? null);
+        if (session?.user) {
+          await fetchAppUser(session.user.id);
+          // Register push token after we have a valid session/user
+          registerForPushNotificationsAsync(session.user.id).catch((err) => {
+            console.warn('Push registration failed:', err?.message || err);
+          });
+        } else {
+          setAppUser(null);
+        }
       }
         } catch (error) {
           console.error('Error in auth state change handler:', error);
@@ -139,6 +151,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.user) {
         await fetchAppUser(data.user.id).catch((err) => {
           console.error('Error fetching app user after sign in:', err);
+        });
+        registerForPushNotificationsAsync(data.user.id).catch((err) => {
+          console.warn('Push registration failed:', err?.message || err);
         });
       }
 
@@ -187,6 +202,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await fetchAppUser(data.user.id).catch((err) => {
               console.error('Error fetching app user after signup:', err);
             });
+            registerForPushNotificationsAsync(data.user.id).catch((err) => {
+              console.warn('Push registration failed:', err?.message || err);
+            });
           }
         } catch (err) {
           console.error('Error creating app user:', err);
@@ -201,46 +219,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     try {
-      // Clear Supabase session
-      if (isSupabaseConfigured) {
-        await supabase.auth.signOut();
-      }
-      
-      // Clear AsyncStorage manually to ensure complete logout
+      // First, clear ALL AsyncStorage to remove all saved state including session
       try {
-        const keys = await AsyncStorage.getAllKeys();
-        const supabaseKeys = keys.filter(key => 
-          key.startsWith('sb-') || 
-          key.includes('supabase') || 
-          key.includes('auth')
-        );
-        if (supabaseKeys.length > 0) {
-          await AsyncStorage.multiRemove(supabaseKeys);
-        }
+        await AsyncStorage.clear();
+        console.log('All AsyncStorage cleared successfully');
       } catch (storageError) {
         console.error('Error clearing AsyncStorage:', storageError);
+        // Fallback: try to clear keys individually
+        try {
+          const keys = await AsyncStorage.getAllKeys();
+          if (keys.length > 0) {
+            await AsyncStorage.multiRemove(keys);
+            console.log('AsyncStorage cleared using multiRemove fallback');
+          }
+        } catch (fallbackError) {
+          console.error('Error in AsyncStorage fallback clear:', fallbackError);
+        }
       }
       
-      // Clear all local state immediately
+      // Clear Supabase session (this should not restore anything since AsyncStorage is already cleared)
+      if (isSupabaseConfigured) {
+        try {
+          await supabase.auth.signOut();
+        } catch (supabaseError) {
+          console.error('Error signing out from Supabase:', supabaseError);
+          // Continue even if Supabase signOut fails
+        }
+      }
+      
+      // Clear all local state immediately - this triggers navigation change
       setSession(null);
       setUser(null);
       setAppUser(null);
+      
     } catch (error) {
       console.error('Error signing out:', error);
       // Even if signout fails, clear local state and storage to ensure logout
       try {
-        const keys = await AsyncStorage.getAllKeys();
-        const supabaseKeys = keys.filter(key => 
-          key.startsWith('sb-') || 
-          key.includes('supabase') || 
-          key.includes('auth')
-        );
-        if (supabaseKeys.length > 0) {
-          await AsyncStorage.multiRemove(supabaseKeys);
-        }
+        await AsyncStorage.clear();
       } catch (storageError) {
         console.error('Error clearing AsyncStorage on error:', storageError);
+        // Fallback: try to clear keys individually
+        try {
+          const keys = await AsyncStorage.getAllKeys();
+          if (keys.length > 0) {
+            await AsyncStorage.multiRemove(keys);
+          }
+        } catch (fallbackError) {
+          console.error('Error in AsyncStorage fallback clear on error:', fallbackError);
+        }
       }
+      
+      // Always clear local state to ensure logout
       setSession(null);
       setUser(null);
       setAppUser(null);

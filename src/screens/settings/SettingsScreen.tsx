@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, ActivityIndicator, Alert, Pressable, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenShell from '../../components/ScreenShell';
 import { useTranslation } from 'react-i18next';
@@ -7,10 +7,14 @@ import { useTheme } from '../../state/ThemeContext';
 import { useSettings } from '../../hooks/useSettings';
 import { useAuth } from '../../hooks/useAuth';
 import { ProductCategory, OpportunityStage } from '../../types/database';
+import { useToast } from '../../context/ToastContext';
+import { useConfirmDeleteWithUndo } from '../../hooks/useConfirmDeleteWithUndo';
 
 export default function SettingsScreen() {
-  const { categories, stages, loading, createCategory, updateCategory, deleteCategory, createStage, updateStage, deleteStage } = useSettings();
+  const { categories, stages, loading, refetch, createCategory, updateCategory, deleteCategory, createStage, updateStage, deleteStage } = useSettings();
   const { appUser } = useAuth();
+  const { showError } = useToast();
+  const { confirmDeleteWithUndo } = useConfirmDeleteWithUndo();
   const [activeTab, setActiveTab] = useState<'categories' | 'stages'>('categories');
   const [categoryModalVisible, setCategoryModalVisible] = useState(false);
   const [stageModalVisible, setStageModalVisible] = useState(false);
@@ -24,12 +28,13 @@ export default function SettingsScreen() {
     is_closed: false,
     is_won: false,
   });
+  const [refreshing, setRefreshing] = useState(false);
 
   const { t } = useTranslation();
   const { colors } = useTheme();
 
-  // Check if user has super-admin role
-  if (appUser?.role !== 'super-admin') {
+  // Only admins can access settings
+  if (appUser?.role !== 'admin') {
     return (
       <ScreenShell>
         <View style={styles.header}>
@@ -43,7 +48,7 @@ export default function SettingsScreen() {
             {t('settings.accessDenied') || 'Access Denied'}
           </Text>
           <Text style={[styles.emptyText, { color: colors.textMuted, marginTop: 8, fontSize: 12 }]}>
-            {t('settings.superAdminOnly') || 'This page is only accessible to super administrators.'}
+            {t('settings.adminOnly') || 'This page is only accessible to administrators.'}
           </Text>
         </View>
       </ScreenShell>
@@ -63,53 +68,70 @@ export default function SettingsScreen() {
   };
 
   const handleSaveCategory = async () => {
+    console.log('handleSaveCategory called', { categoryForm, editingCategoryId });
+
     if (!categoryForm.name.trim()) {
       Alert.alert(t('common.error') || 'Error', t('settings.categoryNameRequired') || 'Category name is required');
       return;
     }
 
+    console.log('Starting save process...');
     setSaving(true);
     try {
       if (editingCategoryId) {
-        const { error } = await updateCategory(editingCategoryId, { name: categoryForm.name.trim() });
+        const { data, error } = await updateCategory(editingCategoryId, { name: categoryForm.name.trim() });
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to update category');
+          console.error('Error updating category:', error);
+          const errorMessage = error?.message || error?.toString() || 'Failed to update category';
+          showError(errorMessage);
         } else {
+          console.log('Category updated successfully:', data);
           setCategoryModalVisible(false);
+          setCategoryForm({ name: '' });
+          setEditingCategoryId(null);
         }
       } else {
-        const { error } = await createCategory({ name: categoryForm.name.trim() });
+        console.log('📞 Calling createCategory function...');
+        const result = await createCategory({ name: categoryForm.name.trim() });
+        console.log('📥 createCategory returned:', result);
+        const { data, error } = result;
+
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to create category');
+          console.error('❌ Error creating category:', error);
+          const errorMessage = error?.message || error?.toString() || 'Failed to create category';
+          console.error('Error message to show:', errorMessage);
+          showError(errorMessage);
         } else {
+          console.log('✅ Category created successfully:', data);
           setCategoryModalVisible(false);
+          setCategoryForm({ name: '' });
+          setEditingCategoryId(null);
         }
       }
     } catch (error: any) {
-      Alert.alert(t('common.error') || 'Error', error.message || 'An error occurred');
+      console.error('Unexpected error in handleSaveCategory:', error);
+      showError(error?.message || 'An unexpected error occurred');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDeleteCategory = (category: ProductCategory) => {
-    Alert.alert(
-      t('common.delete') || 'Delete',
-      t('settings.deleteCategoryConfirm') || `Are you sure you want to delete ${category.name}?`,
-      [
-        { text: t('common.cancel') || 'Cancel', style: 'cancel' },
-        {
-          text: t('common.delete') || 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            const { error } = await deleteCategory(category.id);
-            if (error) {
-              Alert.alert(t('common.error') || 'Error', error.message || 'Failed to delete category');
-            }
-          },
-        },
-      ]
-    );
+    confirmDeleteWithUndo({
+      confirmTitle: t('common.delete') || 'Delete',
+      confirmMessage:
+        t('settings.deleteCategoryConfirm') ||
+        `Are you sure you want to delete ${category.name}?`,
+      cancelLabel: t('common.cancel') || 'Cancel',
+      confirmLabel: t('common.delete') || 'Delete',
+      successMessage: t('settings.categoryDeleted') || 'Category deleted',
+      undoSuccessMessage: t('settings.categoryRestored') || 'Category restored',
+      deleteAction: () => deleteCategory(category.id),
+      restoreAction: () =>
+        createCategory({
+          name: category.name,
+        }),
+    });
   };
 
   const openAddStage = () => {
@@ -130,11 +152,14 @@ export default function SettingsScreen() {
   };
 
   const handleSaveStage = async () => {
+    console.log('handleSaveStage called', { stageForm, editingStageId });
+
     if (!stageForm.name.trim()) {
       Alert.alert(t('common.error') || 'Error', t('settings.stageNameRequired') || 'Stage name is required');
       return;
     }
 
+    console.log('Starting save process...');
     setSaving(true);
     try {
       const data = {
@@ -144,46 +169,74 @@ export default function SettingsScreen() {
         is_won: stageForm.is_won,
       };
 
+      console.log('Saving stage with data:', data);
+
       if (editingStageId) {
-        const { error } = await updateStage(editingStageId, data);
+        const { data: updatedData, error } = await updateStage(editingStageId, data);
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to update stage');
+          console.error('Error updating stage:', error);
+          const errorMessage = error?.message || error?.toString() || 'Failed to update stage';
+          showError(errorMessage);
         } else {
+          console.log('Stage updated successfully:', updatedData);
           setStageModalVisible(false);
+          setStageForm({ name: '', order_index: '', is_closed: false, is_won: false });
+          setEditingStageId(null);
         }
       } else {
-        const { error } = await createStage(data);
+        console.log('📞 Calling createStage function...');
+        const result = await createStage(data);
+        console.log('📥 createStage returned:', result);
+        const { data: createdData, error } = result;
+
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to create stage');
+          console.error('❌ Error creating stage:', error);
+          const errorMessage = error?.message || error?.toString() || 'Failed to create stage';
+          console.error('Error message to show:', errorMessage);
+          showError(errorMessage);
         } else {
+          console.log('✅ Stage created successfully:', createdData);
           setStageModalVisible(false);
+          setStageForm({ name: '', order_index: '', is_closed: false, is_won: false });
+          setEditingStageId(null);
         }
       }
     } catch (error: any) {
-      Alert.alert(t('common.error') || 'Error', error.message || 'An error occurred');
+      console.error('Unexpected error in handleSaveStage:', error);
+      showError(error?.message || 'An unexpected error occurred');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDeleteStage = (stage: OpportunityStage) => {
-    Alert.alert(
-      t('common.delete') || 'Delete',
-      t('settings.deleteStageConfirm') || `Are you sure you want to delete ${stage.name}?`,
-      [
-        { text: t('common.cancel') || 'Cancel', style: 'cancel' },
-        {
-          text: t('common.delete') || 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            const { error } = await deleteStage(stage.id);
-            if (error) {
-              Alert.alert(t('common.error') || 'Error', error.message || 'Failed to delete stage');
-            }
-          },
-        },
-      ]
-    );
+    confirmDeleteWithUndo({
+      confirmTitle: t('common.delete') || 'Delete',
+      confirmMessage:
+        t('settings.deleteStageConfirm') ||
+        `Are you sure you want to delete ${stage.name}?`,
+      cancelLabel: t('common.cancel') || 'Cancel',
+      confirmLabel: t('common.delete') || 'Delete',
+      successMessage: t('settings.stageDeleted') || 'Stage deleted',
+      undoSuccessMessage: t('settings.stageRestored') || 'Stage restored',
+      deleteAction: () => deleteStage(stage.id),
+      restoreAction: () =>
+        createStage({
+          name: stage.name,
+          order_index: stage.order_index,
+          is_closed: stage.is_closed,
+          is_won: stage.is_won,
+        }),
+    });
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -240,19 +293,32 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
 
-          {loading ? (
-            <View style={styles.emptyContainer}>
-              <ActivityIndicator size="large" color={colors.primary} />
-            </View>
-          ) : categories.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                {t('settings.noCategories')}
-              </Text>
-            </View>
-          ) : (
-            <ScrollView contentContainerStyle={styles.listContent}>
-              {categories.map((cat) => (
+          <ScrollView
+            contentContainerStyle={[
+              styles.listContent,
+              (loading || categories.length === 0) && styles.emptyScrollContent,
+            ]}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
+          >
+            {loading ? (
+              <View style={styles.emptyContainer}>
+                <ActivityIndicator size="large" color={colors.primary} />
+              </View>
+            ) : categories.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  {t('settings.noCategories')}
+                </Text>
+              </View>
+            ) : (
+              categories.map((cat) => (
                 <View
                   key={cat.id}
                   style={[
@@ -272,9 +338,9 @@ export default function SettingsScreen() {
                     </TouchableOpacity>
                   </View>
                 </View>
-              ))}
-            </ScrollView>
-          )}
+              ))
+            )}
+          </ScrollView>
         </>
       ) : (
         <>
@@ -289,19 +355,32 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
 
-          {loading ? (
-            <View style={styles.emptyContainer}>
-              <ActivityIndicator size="large" color={colors.primary} />
-            </View>
-          ) : stages.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                {t('settings.noStages')}
-              </Text>
-            </View>
-          ) : (
-            <ScrollView contentContainerStyle={styles.listContent}>
-              {stages.map((stage) => (
+          <ScrollView
+            contentContainerStyle={[
+              styles.listContent,
+              (loading || stages.length === 0) && styles.emptyScrollContent,
+            ]}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
+          >
+            {loading ? (
+              <View style={styles.emptyContainer}>
+                <ActivityIndicator size="large" color={colors.primary} />
+              </View>
+            ) : stages.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  {t('settings.noStages')}
+                </Text>
+              </View>
+            ) : (
+              stages.map((stage) => (
                 <View
                   key={stage.id}
                   style={[
@@ -326,9 +405,9 @@ export default function SettingsScreen() {
                     </TouchableOpacity>
                   </View>
                 </View>
-              ))}
-            </ScrollView>
-          )}
+              ))
+            )}
+          </ScrollView>
         </>
       )}
 
@@ -339,52 +418,61 @@ export default function SettingsScreen() {
         animationType="fade"
         onRequestClose={() => setCategoryModalVisible(false)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-              {editingCategoryId
-                ? t('settings.editCategory')
-                : t('settings.addCategory')}
-            </Text>
-
-            <View style={styles.modalField}>
-              <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                {t('settings.categoryName')}
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => !saving && setCategoryModalVisible(false)}
+        >
+          <Pressable onPress={(e) => e.stopPropagation()}>
+            <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                {editingCategoryId
+                  ? t('settings.editCategory')
+                  : t('settings.addCategory')}
               </Text>
-              <TextInput
-                style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                placeholder={t('settings.categoryNamePlaceholder')}
-                placeholderTextColor="#6b7280"
-                value={categoryForm.name}
-                onChangeText={(text) => setCategoryForm({ name: text })}
-              />
-            </View>
 
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonSecondary]}
-                onPress={() => setCategoryModalVisible(false)}
-              >
-                <Text style={styles.modalButtonSecondaryText}>
-                  {t('common.cancel')}
+              <View style={styles.modalField}>
+                <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
+                  {t('settings.categoryName')}
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonPrimary, saving && { opacity: 0.6 }]}
-                onPress={handleSaveCategory}
-                disabled={saving}
-              >
-                {saving ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Text style={styles.modalButtonPrimaryText}>
-                    {t('common.save')}
+                <TextInput
+                  style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
+                  placeholder={t('settings.categoryNamePlaceholder')}
+                  placeholderTextColor="#6b7280"
+                  value={categoryForm.name}
+                  onChangeText={(text) => setCategoryForm({ name: text })}
+                />
+              </View>
+
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={[styles.modalButton, styles.modalButtonSecondary]}
+                  onPress={() => setCategoryModalVisible(false)}
+                >
+                  <Text style={styles.modalButtonSecondaryText}>
+                    {t('common.cancel')}
                   </Text>
-                )}
-              </TouchableOpacity>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalButton, styles.modalButtonPrimary, saving && { opacity: 0.6 }]}
+                  onPress={() => {
+                    console.log('Category save button pressed');
+                    handleSaveCategory();
+                  }}
+                  disabled={saving}
+                  activeOpacity={0.7}
+                >
+                  {saving ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.modalButtonPrimaryText}>
+                      {t('common.save')}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
 
       {/* Stage Modal */}
@@ -394,98 +482,107 @@ export default function SettingsScreen() {
         animationType="fade"
         onRequestClose={() => setStageModalVisible(false)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-              {editingStageId
-                ? t('settings.editStage')
-                : t('settings.addStage')}
-            </Text>
-
-            <View style={styles.modalField}>
-              <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                {t('settings.stageName')}
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => !saving && setStageModalVisible(false)}
+        >
+          <Pressable onPress={(e) => e.stopPropagation()}>
+            <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                {editingStageId
+                  ? t('settings.editStage')
+                  : t('settings.addStage')}
               </Text>
-              <TextInput
-                style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                placeholder={t('settings.stageNamePlaceholder')}
-                placeholderTextColor="#6b7280"
-                value={stageForm.name}
-                onChangeText={(text) => setStageForm((f) => ({ ...f, name: text }))}
-              />
-            </View>
 
-            <View style={styles.modalField}>
-              <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                {t('settings.orderIndex')}
-              </Text>
-              <TextInput
-                style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                placeholder="1"
-                placeholderTextColor="#6b7280"
-                value={stageForm.order_index}
-                onChangeText={(text) => setStageForm((f) => ({ ...f, order_index: text }))}
-                keyboardType="numeric"
-              />
-            </View>
-
-            <View style={styles.modalField}>
-              <TouchableOpacity
-                style={[styles.checkbox, { borderColor: colors.cardBorder }]}
-                onPress={() => setStageForm((f) => ({ ...f, is_closed: !f.is_closed }))}
-              >
-                <Ionicons
-                  name={stageForm.is_closed ? 'checkbox' : 'square-outline'}
-                  size={24}
-                  color={stageForm.is_closed ? colors.primary : colors.textMuted}
+              <View style={styles.modalField}>
+                <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
+                  {t('settings.stageName')}
+                </Text>
+                <TextInput
+                  style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
+                  placeholder={t('settings.stageNamePlaceholder')}
+                  placeholderTextColor="#6b7280"
+                  value={stageForm.name}
+                  onChangeText={(text) => setStageForm((f) => ({ ...f, name: text }))}
                 />
-                <Text style={[styles.checkboxLabel, { color: colors.textPrimary }]}>
-                  {t('settings.isClosed')}
-                </Text>
-              </TouchableOpacity>
-            </View>
+              </View>
 
-            <View style={styles.modalField}>
-              <TouchableOpacity
-                style={[styles.checkbox, { borderColor: colors.cardBorder }]}
-                onPress={() => setStageForm((f) => ({ ...f, is_won: !f.is_won }))}
-              >
-                <Ionicons
-                  name={stageForm.is_won ? 'checkbox' : 'square-outline'}
-                  size={24}
-                  color={stageForm.is_won ? colors.primary : colors.textMuted}
+              <View style={styles.modalField}>
+                <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
+                  {t('settings.orderIndex')}
+                </Text>
+                <TextInput
+                  style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
+                  placeholder="1"
+                  placeholderTextColor="#6b7280"
+                  value={stageForm.order_index}
+                  onChangeText={(text) => setStageForm((f) => ({ ...f, order_index: text }))}
+                  keyboardType="numeric"
                 />
-                <Text style={[styles.checkboxLabel, { color: colors.textPrimary }]}>
-                  {t('settings.isWon')}
-                </Text>
-              </TouchableOpacity>
-            </View>
+              </View>
 
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonSecondary]}
-                onPress={() => setStageModalVisible(false)}
-              >
-                <Text style={styles.modalButtonSecondaryText}>
-                  {t('common.cancel')}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonPrimary, saving && { opacity: 0.6 }]}
-                onPress={handleSaveStage}
-                disabled={saving}
-              >
-                {saving ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Text style={styles.modalButtonPrimaryText}>
-                    {t('common.save')}
+              <View style={styles.modalField}>
+                <TouchableOpacity
+                  style={[styles.checkbox, { borderColor: colors.cardBorder }]}
+                  onPress={() => setStageForm((f) => ({ ...f, is_closed: !f.is_closed }))}
+                >
+                  <Ionicons
+                    name={stageForm.is_closed ? 'checkbox' : 'square-outline'}
+                    size={24}
+                    color={stageForm.is_closed ? colors.primary : colors.textMuted}
+                  />
+                  <Text style={[styles.checkboxLabel, { color: colors.textPrimary }]}>
+                    {t('settings.isClosed')}
                   </Text>
-                )}
-              </TouchableOpacity>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.modalField}>
+                <TouchableOpacity
+                  style={[styles.checkbox, { borderColor: colors.cardBorder }]}
+                  onPress={() => setStageForm((f) => ({ ...f, is_won: !f.is_won }))}
+                >
+                  <Ionicons
+                    name={stageForm.is_won ? 'checkbox' : 'square-outline'}
+                    size={24}
+                    color={stageForm.is_won ? colors.primary : colors.textMuted}
+                  />
+                  <Text style={[styles.checkboxLabel, { color: colors.textPrimary }]}>
+                    {t('settings.isWon')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={[styles.modalButton, styles.modalButtonSecondary]}
+                  onPress={() => setStageModalVisible(false)}
+                >
+                  <Text style={styles.modalButtonSecondaryText}>
+                    {t('common.cancel')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalButton, styles.modalButtonPrimary, saving && { opacity: 0.6 }]}
+                  onPress={() => {
+                    console.log('Stage save button pressed');
+                    handleSaveStage();
+                  }}
+                  disabled={saving}
+                  activeOpacity={0.7}
+                >
+                  {saving ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.modalButtonPrimaryText}>
+                      {t('common.save')}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
     </ScreenShell>
   );
@@ -543,6 +640,10 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 24,
     gap: 8,
+  },
+  emptyScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   card: {
     flexDirection: 'row',

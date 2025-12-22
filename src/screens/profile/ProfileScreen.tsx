@@ -21,20 +21,21 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
   const displayEmail = user?.email || 'user@example.com';
 
   const handleLogout = async () => {
-    Alert.alert(
-      t('common.logout') || 'Logout',
-      t('profile.logoutConfirm') || 'Are you sure you want to logout?',
-      [
-        { text: t('common.cancel') || 'Cancel', style: 'cancel' },
-        {
-          text: t('common.logout') || 'Logout',
-          style: 'destructive',
-          onPress: async () => {
-            await signOut();
-          },
-        },
-      ]
-    );
+    try {
+      console.log('Logout initiated...');
+      await signOut();
+      console.log('Logout completed - redirecting to login');
+    } catch (error) {
+      console.error('Error during logout:', error);
+      // Even if there's an error, try to sign out again to ensure logout
+      try {
+        console.log('Retrying logout...');
+        await signOut();
+        console.log('Logout retry completed');
+      } catch (retryError) {
+        console.error('Error during logout retry:', retryError);
+      }
+    }
   };
 
   return (

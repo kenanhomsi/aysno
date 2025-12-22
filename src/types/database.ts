@@ -144,6 +144,42 @@ export interface QuoteItem {
   line_total: number; // default: 0
 }
 
+export interface ActivityEvent {
+  id: string;
+  company_id: string | null;
+  actor_user_id: string | null;
+  event_type: string;
+  entity_type: string;
+  entity_id: string;
+  title: string;
+  body: string | null;
+  data: any; // jsonb
+  created_at: string;
+}
+
+export interface Notification {
+  id: string;
+  user_id: string;
+  event_id: string | null;
+  type: string;
+  title: string;
+  body: string;
+  data: any; // jsonb
+  read_at: string | null;
+  created_at: string;
+  sent_at: string | null;
+  dedupe_key: string;
+}
+
+export interface PushDevice {
+  id: string;
+  user_id: string;
+  expo_push_token: string;
+  platform: string | null;
+  created_at: string;
+  last_seen_at: string;
+}
+
 // Helper types for database operations
 export type Database = {
   public: {
@@ -207,6 +243,21 @@ export type Database = {
         Row: QuoteItem;
         Insert: Omit<QuoteItem, 'id'>;
         Update: Partial<Omit<QuoteItem, 'id'>>;
+      };
+      activity_event: {
+        Row: ActivityEvent;
+        Insert: Omit<ActivityEvent, 'id' | 'created_at'>;
+        Update: Partial<Omit<ActivityEvent, 'id' | 'created_at'>>;
+      };
+      notification: {
+        Row: Notification;
+        Insert: Omit<Notification, 'id' | 'created_at'>;
+        Update: Partial<Omit<Notification, 'id' | 'created_at'>>;
+      };
+      push_device: {
+        Row: PushDevice;
+        Insert: Omit<PushDevice, 'id' | 'created_at' | 'last_seen_at'>;
+        Update: Partial<Omit<PushDevice, 'id' | 'created_at'>>;
       };
     };
   };

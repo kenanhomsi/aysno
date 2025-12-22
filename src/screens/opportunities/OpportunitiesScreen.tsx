@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert } from 'react-native';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, TextStyle, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import ScreenShell from '../../components/ScreenShell';
 import FadeInUp from '../../components/FadeInUp';
 import { useTranslation } from 'react-i18next';
@@ -10,18 +11,24 @@ import { useCompanies } from '../../hooks/useCompanies';
 import { useContacts } from '../../hooks/useContacts';
 import { useAuth } from '../../hooks/useAuth';
 import { Opportunity } from '../../types/database';
+import { useToast } from '../../context/ToastContext';
+import { useConfirmDeleteWithUndo } from '../../hooks/useConfirmDeleteWithUndo';
+import DatePickerField from '../../components/DatePickerField';
 
 export default function OpportunitiesScreen() {
-  const { opportunities, stages, loading, createOpportunity, updateOpportunity } = useOpportunities();
-  const { companies } = useCompanies();
-  const { contacts } = useContacts();
-  const { user } = useAuth();
+  const { opportunities, stages, loading, refetch: refetchOpportunities, createOpportunity, updateOpportunity, deleteOpportunity } = useOpportunities();
+  const { companies, refetch: refetchCompanies } = useCompanies();
+  const { contacts, refetch: refetchContacts } = useContacts();
+  const { user, appUser } = useAuth();
+  const { showError } = useToast();
+  const { confirmDeleteWithUndo } = useConfirmDeleteWithUndo();
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [companyPickerVisible, setCompanyPickerVisible] = useState(false);
   const [contactPickerVisible, setContactPickerVisible] = useState(false);
   const [stagePickerVisible, setStagePickerVisible] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [form, setForm] = useState({
     name: '',
     company_id: '',
@@ -33,8 +40,26 @@ export default function OpportunitiesScreen() {
     lost_reason: '',
   });
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
+  const isRTL = i18n.language === 'ar';
+  const baseTextDirection: TextStyle = { writingDirection: isRTL ? 'rtl' : 'ltr' };
+  const startTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'right' : 'left' };
+  const endTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'left' : 'right' };
+  const isAdmin = appUser?.role === 'admin' || appUser?.role === 'super-admin';
+
+  // Stabilize refetch callback to avoid repeated runs on re-render
+  const refetchCompaniesRef = useRef(refetchCompanies);
+
+  useEffect(() => {
+    refetchCompaniesRef.current = refetchCompanies;
+  }, [refetchCompanies]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refetchCompaniesRef.current?.();
+    }, [])
+  );
 
   const getCompanyName = (companyId: string) => {
     const company = companies.find((c) => c.id === companyId);
@@ -145,33 +170,78 @@ export default function OpportunitiesScreen() {
       if (editingId) {
         const { error } = await updateOpportunity(editingId, data);
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to update opportunity');
+          showError(error.message || 'Failed to update opportunity');
         } else {
           setModalVisible(false);
         }
       } else {
         const { error } = await createOpportunity(data);
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to create opportunity');
+          showError(error.message || 'Failed to create opportunity');
         } else {
           setModalVisible(false);
         }
       }
     } catch (error: any) {
-      Alert.alert(t('common.error') || 'Error', error.message || 'An error occurred');
+      showError(error.message || 'An error occurred');
     } finally {
       setSaving(false);
     }
   };
 
+  const handleDelete = (opportunity: Opportunity) => {
+    if (!isAdmin) {
+      showError(t('common.notAuthorized') || 'Only administrators can delete items');
+      return;
+    }
+
+    confirmDeleteWithUndo({
+      confirmTitle: t('common.delete') || 'Delete',
+      confirmMessage:
+        t('opportunities.deleteConfirm') ||
+        `Are you sure you want to delete ${opportunity.name}?`,
+      cancelLabel: t('common.cancel') || 'Cancel',
+      confirmLabel: t('common.delete') || 'Delete',
+      successMessage: t('opportunities.deleted') || 'Opportunity deleted',
+      undoSuccessMessage: t('opportunities.restored') || 'Opportunity restored',
+      deleteAction: () => deleteOpportunity(opportunity.id),
+      restoreAction: () =>
+        createOpportunity({
+          name: opportunity.name,
+          company_id: opportunity.company_id,
+          primary_contact_id: opportunity.primary_contact_id,
+          stage_id: opportunity.stage_id,
+          amount: opportunity.amount,
+          probability: opportunity.probability,
+          expected_close_date: opportunity.expected_close_date,
+          lost_reason: opportunity.lost_reason,
+          status: opportunity.status,
+          owner_id: opportunity.owner_id || user?.id || null,
+        }),
+    });
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetchOpportunities(),
+        refetchCompanies(),
+        refetchContacts(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <ScreenShell>
-      <View style={styles.header}>
+      <View style={[styles.header, isRTL && styles.rowReverse]}>
         <View>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>
+          <Text style={[styles.title, { color: colors.textPrimary }, startTextAlign]}>
             {t('opportunities.title')}
           </Text>
-          <Text style={[styles.count, { color: colors.textMuted }]}>
+          <Text style={[styles.count, { color: colors.textMuted }, startTextAlign]}>
             {t('opportunities.countLabel', { count: opportunities.length })}
           </Text>
         </View>
@@ -182,62 +252,86 @@ export default function OpportunitiesScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.tableHeader}>
-        <Text style={[styles.colHeader, { flex: 2 }]}>
+      <View style={[styles.tableHeader, isRTL && styles.rowReverse]}>
+        <Text style={[styles.colHeader, { flex: 2 }, startTextAlign]}>
           {t('opportunities.table.name')}
         </Text>
-        <Text style={[styles.colHeader, { flex: 2 }]}>
+        <Text style={[styles.colHeader, { flex: 2 }, startTextAlign]}>
           {t('opportunities.table.company')}
         </Text>
-        <Text style={[styles.colHeader, { flex: 1, textAlign: 'right' }]}>
+        <Text style={[styles.colHeader, { flex: 1 }, endTextAlign]}>
           {t('opportunities.table.amount')}
         </Text>
       </View>
 
-      {loading ? (
-        <View style={styles.emptyContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : opportunities.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-            {t('opportunities.noOpportunities') || 'No opportunities yet'}
-          </Text>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.listContent}>
-          {opportunities.map((o, index) => (
+      <ScrollView
+        contentContainerStyle={[
+          styles.listContent,
+          (loading || opportunities.length === 0) && styles.emptyScrollContent,
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {loading ? (
+          <View style={styles.emptyContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : opportunities.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              {t('opportunities.noOpportunities') || 'No opportunities yet'}
+            </Text>
+          </View>
+        ) : (
+          opportunities.map((o, index) => (
             <FadeInUp key={o.id} delay={60 * index}>
               <Pressable
                 style={[
                   styles.card,
+                  isRTL && styles.rowReverse,
                   { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
                 ]}
                 onPress={() => openEdit(o)}
               >
-                <View style={{ flex: 2 }}>
-                  <Text style={[styles.name, { color: colors.textPrimary }]}>
+                <View style={{ flex: 2, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+                  <Text style={[styles.name, { color: colors.textPrimary }, startTextAlign]}>
                     {o.name}
                   </Text>
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>
+                  <Text style={[styles.meta, { color: colors.textMuted }, startTextAlign]}>
                     {getStageName(o.stage_id)}
                   </Text>
                 </View>
-                <View style={{ flex: 2 }}>
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>
+                <View style={{ flex: 2, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+                  <Text style={[styles.meta, { color: colors.textMuted }, startTextAlign]}>
                     {getCompanyName(o.company_id)}
                   </Text>
                 </View>
-                <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                  <Text style={[styles.amountBadge, { color: '#10b981' }]}>
+                {/* <View
+                  style={[
+                    styles.actionCell,
+                    { justifyContent: isRTL ? 'flex-start' : 'flex-end' },
+                  ]}
+                >
+                  <Text style={[styles.amountBadge, { color: '#10b981' }, endTextAlign]}>
                     ${Number(o.amount || 0).toLocaleString()}
                   </Text>
-                </View>
+                  {isAdmin && (
+                    <TouchableOpacity onPress={() => handleDelete(o)} style={styles.iconButton}>
+                      <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                    </TouchableOpacity>
+                  )}
+                </View> */}
               </Pressable>
             </FadeInUp>
-          ))}
-        </ScrollView>
-      )}
+          ))
+        )}
+      </ScrollView>
 
       <Modal
         transparent
@@ -317,8 +411,8 @@ export default function OpportunitiesScreen() {
                   {!form.company_id
                     ? (t('opportunities.modal.selectCompanyFirst') || 'Select company first')
                     : form.primary_contact_id
-                    ? getSelectedContactName()
-                    : (t('opportunities.modal.contactPlaceholder') || 'Select Contact (Optional)')}
+                      ? getSelectedContactName()
+                      : (t('opportunities.modal.contactPlaceholder') || 'Select Contact (Optional)')}
                 </Text>
                 <Ionicons name="chevron-down" size={20} color={colors.textMuted} />
               </TouchableOpacity>
@@ -342,19 +436,7 @@ export default function OpportunitiesScreen() {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.modalField}>
-              <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                {t('opportunities.modal.amount') || 'Amount'}
-              </Text>
-              <TextInput
-                style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                placeholder="24000"
-                placeholderTextColor="#6b7280"
-                value={form.amount}
-                onChangeText={(text) => setForm((f) => ({ ...f, amount: text }))}
-                keyboardType="numeric"
-              />
-            </View>
+            {/* Amount field hidden as per requirements */}
 
             <View style={styles.modalField}>
               <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
@@ -370,18 +452,19 @@ export default function OpportunitiesScreen() {
               />
             </View>
 
-            <View style={styles.modalField}>
-              <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                {t('opportunities.modal.expectedCloseDate') || 'Expected Close Date'}
-              </Text>
-              <TextInput
-                style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor="#6b7280"
-                value={form.expected_close_date}
-                onChangeText={(text) => setForm((f) => ({ ...f, expected_close_date: text }))}
-              />
-            </View>
+            <DatePickerField
+              label={t('opportunities.modal.expectedCloseDate') || 'Expected Close Date'}
+              value={form.expected_close_date}
+              onChange={(date) => setForm((f) => ({ ...f, expected_close_date: date }))}
+              placeholder="YYYY-MM-DD"
+              colors={colors}
+              containerStyle={styles.modalField}
+              labelStyle={StyleSheet.flatten([styles.modalLabel, { color: colors.textMuted }])}
+              inputStyle={styles.modalInput}
+              textStyle={{ color: colors.textPrimary }}
+              placeholderColor="#6b7280"
+              startTextAlign={startTextAlign}
+            />
 
             <View style={styles.modalField}>
               <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
@@ -460,8 +543,8 @@ export default function OpportunitiesScreen() {
                     style={[
                       styles.pickerItem,
                       form.company_id === company.id && styles.pickerItemSelected,
-                      { 
-                        borderBottomColor: colors.cardBorder 
+                      {
+                        borderBottomColor: colors.cardBorder
                       }
                     ]}
                     onPress={() => handleSelectCompany(company.id)}
@@ -526,8 +609,8 @@ export default function OpportunitiesScreen() {
                     style={[
                       styles.pickerItem,
                       form.primary_contact_id === contact.id && styles.pickerItemSelected,
-                      { 
-                        borderBottomColor: colors.cardBorder 
+                      {
+                        borderBottomColor: colors.cardBorder
                       }
                     ]}
                     onPress={() => handleSelectContact(contact.id)}
@@ -578,8 +661,8 @@ export default function OpportunitiesScreen() {
                     style={[
                       styles.pickerItem,
                       form.stage_id === stage.id.toString() && styles.pickerItemSelected,
-                      { 
-                        borderBottomColor: colors.cardBorder 
+                      {
+                        borderBottomColor: colors.cardBorder
                       }
                     ]}
                     onPress={() => handleSelectStage(stage.id)}
@@ -621,6 +704,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  rowReverse: {
+    flexDirection: 'row-reverse',
+  },
   tableHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -633,6 +719,10 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 24,
     gap: 8,
+  },
+  emptyScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   card: {
     flexDirection: 'row',
@@ -652,6 +742,15 @@ const styles = StyleSheet.create({
   amountBadge: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  actionCell: {
+    flex: 1,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  iconButton: {
+    padding: 6,
   },
   addButton: {
     paddingHorizontal: 12,

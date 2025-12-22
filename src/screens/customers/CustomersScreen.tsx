@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, Platform, ActivityIndicator, TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import ScreenShell from '../../components/ScreenShell';
@@ -19,8 +19,12 @@ export default function CustomersScreen() {
     status: '',
   });
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
+  const isRTL = i18n.language === 'ar';
+  const baseTextDirection: TextStyle = { writingDirection: isRTL ? 'rtl' : 'ltr' };
+  const startTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'right' : 'left' };
+  const endTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'left' : 'right' };
 
   const getCompanyName = (companyId: string) => {
     const company = companies.find((c) => c.id === companyId);
@@ -47,16 +51,16 @@ export default function CustomersScreen() {
 
   return (
     <ScreenShell>
-      <View style={styles.header}>
+      <View style={[styles.header, isRTL && styles.rowReverse]}>
         <View>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>
+          <Text style={[styles.title, { color: colors.textPrimary }, startTextAlign]}>
             {t('customers.title')}
           </Text>
-          <Text style={[styles.count, { color: colors.textMuted }]}>
+          <Text style={[styles.count, { color: colors.textMuted }, startTextAlign]}>
             {t('customers.countLabel', { count: contacts.length })}
           </Text>
         </View>
-        <View style={styles.headerActions}>
+        <View style={[styles.headerActions, isRTL && styles.rowReverse]}>
           <TouchableOpacity
             style={[
               styles.searchButton,
@@ -151,6 +155,7 @@ export default function CustomersScreen() {
               <Pressable
                 style={({ pressed }) => [
                   styles.card,
+                  isRTL && styles.rowReverse,
                   {
                     backgroundColor: colors.cardBg,
                     borderColor: colors.cardBorder,
@@ -170,7 +175,7 @@ export default function CustomersScreen() {
                   },
                 ]}
               >
-                <View style={styles.cardLeft}>
+                <View style={[styles.cardLeft, isRTL && styles.rowReverse]}>
                   <View
                     style={[
                       styles.avatar,
@@ -182,23 +187,23 @@ export default function CustomersScreen() {
                     </Text>
                   </View>
                   <View style={styles.cardInfo}>
-                    <Text style={[styles.customerName, { color: colors.textPrimary }]}>
+                    <Text style={[styles.customerName, { color: colors.textPrimary }, startTextAlign]}>
                       {`${c.first_name} ${c.last_name || ''}`.trim()}
                     </Text>
-                    <Text style={[styles.customerSubtitle, { color: colors.textMuted }]}>
+                    <Text style={[styles.customerSubtitle, { color: colors.textMuted }, startTextAlign]}>
                       {getCompanyName(c.company_id) || t('customers.card.companyPlaceholder')}
                     </Text>
                   </View>
                 </View>
 
-                <View style={styles.cardRight}>
+                <View style={[styles.cardRight, isRTL && styles.rowReverse]}>
                   <View
                     style={[
                       styles.statusPill,
                       { backgroundColor: `${colors.primary}20` },
                     ]}
                   >
-                    <Text style={[styles.statusText, { color: colors.primary }]}>
+                    <Text style={[styles.statusText, { color: colors.primary }, endTextAlign]}>
                       {t('customers.card.statusContact') || 'Contact'}
                     </Text>
                   </View>
@@ -363,6 +368,9 @@ const styles = StyleSheet.create({
   count: {
     fontSize: 13,
     marginTop: 4,
+  },
+  rowReverse: {
+    flexDirection: 'row-reverse',
   },
   headerActions: {
     flexDirection: 'row',

@@ -14,8 +14,8 @@ interface LeafletMapProps {
   companies?: Company[];
 }
 
-export default function LeafletMap({ 
-  height = 300, 
+export default function LeafletMap({
+  height = 300,
   showUserLocation = true,
   showFullscreenButton = true,
   companies = []
@@ -34,6 +34,20 @@ export default function LeafletMap({
   // Dynamic import for web only
   useEffect(() => {
     if (Platform.OS === 'web') {
+      // Ensure Leaflet CSS is present (without it tiles render "scattered")
+      try {
+        const doc = (globalThis as any).document as Document | undefined;
+        if (doc && !doc.getElementById('leaflet-css')) {
+          const link = doc.createElement('link');
+          link.id = 'leaflet-css';
+          link.rel = 'stylesheet';
+          link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+          doc.head.appendChild(link);
+        }
+      } catch {
+        // ignore
+      }
+
       Promise.all([
         import('react-leaflet'),
         import('leaflet')
@@ -123,7 +137,7 @@ export default function LeafletMap({
     const companyWithLocation = companies.find(
       (c) => c.latitude !== null && c.longitude !== null
     );
-    
+
     if (companyWithLocation && companyWithLocation.latitude && companyWithLocation.longitude) {
       return {
         lat: companyWithLocation.latitude,
@@ -131,7 +145,7 @@ export default function LeafletMap({
         zoom: 12,
       };
     }
-    
+
     if (location) {
       return {
         lat: location.coords.latitude,
@@ -139,7 +153,7 @@ export default function LeafletMap({
         zoom: 15,
       };
     }
-    
+
     // Default: Damascus
     return {
       lat: 33.5138,
@@ -173,10 +187,10 @@ export default function LeafletMap({
             attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          
+
           {/* User location marker */}
           {location && Marker && Leaflet && (
-            <Marker 
+            <Marker
               position={[location.coords.latitude, location.coords.longitude]}
               icon={Leaflet.icon({
                 iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
@@ -194,7 +208,7 @@ export default function LeafletMap({
           {/* Company markers */}
           {companiesWithLocation.map((company) => {
             if (!company.latitude || !company.longitude || !Marker || !Leaflet) return null;
-            
+
             return (
               <Marker
                 key={company.id}
@@ -229,7 +243,7 @@ export default function LeafletMap({
             );
           })}
         </MapContainer>
-        
+
         {/* Fullscreen button */}
         {showFullscreenButton && !isFullscreenMode && (
           <TouchableOpacity
@@ -269,7 +283,7 @@ export default function LeafletMap({
           >
             <Ionicons name="close" size={32} color="#ffffff" />
           </TouchableOpacity>
-          
+
           {/* Fullscreen map */}
           <View style={styles.fullscreenContainer}>
             {renderMapContent(true)}
