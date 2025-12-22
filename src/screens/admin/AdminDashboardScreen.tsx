@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   Dimensions,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,17 +18,25 @@ import FadeInUp from '../../components/FadeInUp';
 import { useTheme } from '../../state/ThemeContext';
 import { useAdminDashboard } from '../../hooks/useAdminDashboard';
 import { useAuth } from '../../hooks/useAuth';
+import LeafletMap from '../../components/LeafletMap';
 
 const { width } = Dimensions.get('window');
 
 export default function AdminDashboardScreen() {
-  const { stats, loading, error } = useAdminDashboard();
+  const { stats, loading, error, refetch } = useAdminDashboard();
   const { appUser } = useAuth();
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Check if user is admin or super-admin
-  const isAdmin = appUser?.role === 'admin' || appUser?.role === 'super-admin';
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
+  };
+
+  // Only admins can access the admin dashboard
+  const isAdmin = appUser?.role === 'admin';
 
   if (!isAdmin) {
     return (
@@ -89,7 +98,7 @@ export default function AdminDashboardScreen() {
     const date = new Date(dateString);
     const now = new Date();
     const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-    
+
     if (diffInSeconds < 60) return t('adminDashboard.justNow');
     if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}${t('adminDashboard.minutesAgo')}`;
     if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}${t('adminDashboard.hoursAgo')}`;
@@ -121,18 +130,18 @@ export default function AdminDashboardScreen() {
     }
   };
 
-  const getRoleGradient = (role: string) => {
+  const getRoleGradient = (role: string): readonly [string, string] => {
     switch (role) {
       case 'super-admin':
-        return ['#ef4444', '#dc2626'];
+        return ['#ef4444', '#dc2626'] as const;
       case 'admin':
-        return ['#f59e0b', '#d97706'];
+        return ['#f59e0b', '#d97706'] as const;
       case 'manager':
-        return ['#3b82f6', '#2563eb'];
+        return ['#3b82f6', '#2563eb'] as const;
       case 'sales_rep':
-        return ['#10b981', '#059669'];
+        return ['#10b981', '#059669'] as const;
       default:
-        return [colors.primary, colors.primaryDark];
+        return [colors.primary, colors.primaryDark || colors.primary] as const;
     }
   };
 
@@ -151,32 +160,36 @@ export default function AdminDashboardScreen() {
       value: stats.totalUsers,
       icon: 'people',
       color: '#6366f1',
-      gradient: ['#6366f1', '#8b5cf6'],
-      bgGradient: ['rgba(99, 102, 241, 0.1)', 'rgba(139, 92, 246, 0.05)'],
+      gradient: ['#6366f1', '#8b5cf6'] as const,
+      bgGradient: ['rgba(99, 102, 241, 0.15)', 'rgba(139, 92, 246, 0.08)'] as const,
+      trend: '+12%',
     },
     {
       label: t('adminDashboard.metrics.totalActivities'),
       value: stats.totalActivities,
       icon: 'checkmark-circle',
       color: '#10b981',
-      gradient: ['#10b981', '#059669'],
-      bgGradient: ['rgba(16, 185, 129, 0.1)', 'rgba(5, 150, 105, 0.05)'],
+      gradient: ['#10b981', '#059669'] as const,
+      bgGradient: ['rgba(16, 185, 129, 0.15)', 'rgba(5, 150, 105, 0.08)'] as const,
+      trend: '+8%',
     },
     {
       label: t('adminDashboard.metrics.totalCompanies'),
       value: stats.totalCompanies,
       icon: 'business',
       color: '#3b82f6',
-      gradient: ['#3b82f6', '#2563eb'],
-      bgGradient: ['rgba(59, 130, 246, 0.1)', 'rgba(37, 99, 235, 0.05)'],
+      gradient: ['#3b82f6', '#2563eb'] as const,
+      bgGradient: ['rgba(59, 130, 246, 0.15)', 'rgba(37, 99, 235, 0.08)'] as const,
+      trend: '+5%',
     },
     {
       label: t('adminDashboard.metrics.totalPipeline'),
       value: formatCurrency(stats.totalPipeline),
       icon: 'trending-up',
       color: '#f59e0b',
-      gradient: ['#f59e0b', '#d97706'],
-      bgGradient: ['rgba(245, 158, 11, 0.1)', 'rgba(217, 119, 6, 0.05)'],
+      gradient: ['#f59e0b', '#d97706'] as const,
+      bgGradient: ['rgba(245, 158, 11, 0.15)', 'rgba(217, 119, 6, 0.08)'] as const,
+      trend: '+23%',
     },
   ];
 
@@ -185,8 +198,16 @@ export default function AdminDashboardScreen() {
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
       >
-        {/* Enhanced Header */}
+        {/* Enhanced Header with Quick Stats */}
         <FadeInUp style={styles.header}>
           <View style={styles.headerContent}>
             <View style={styles.headerIconContainer}>
@@ -205,6 +226,37 @@ export default function AdminDashboardScreen() {
               </Text>
               <Text style={[styles.pageSubtitle, { color: colors.textMuted }]}>
                 {t('adminDashboard.subtitle')}
+              </Text>
+            </View>
+          </View>
+
+          {/* Quick Stats Row */}
+          <View style={styles.quickStatsRow}>
+            <View style={[styles.quickStatItem, { backgroundColor: `${colors.success}15` }]}>
+              <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+              <Text style={[styles.quickStatValue, { color: colors.textPrimary }]}>
+                {stats.activeUsers}
+              </Text>
+              <Text style={[styles.quickStatLabel, { color: colors.textMuted }]}>
+                {t('adminDashboard.activeUsers')}
+              </Text>
+            </View>
+            <View style={[styles.quickStatItem, { backgroundColor: `${colors.info}15` }]}>
+              <Ionicons name="trending-up" size={18} color={colors.info} />
+              <Text style={[styles.quickStatValue, { color: colors.textPrimary }]}>
+                {stats.totalQuotes}
+              </Text>
+              <Text style={[styles.quickStatLabel, { color: colors.textMuted }]}>
+                {t('adminDashboard.quotes')}
+              </Text>
+            </View>
+            <View style={[styles.quickStatItem, { backgroundColor: `${colors.warning}15` }]}>
+              <Ionicons name="people" size={18} color={colors.warning} />
+              <Text style={[styles.quickStatValue, { color: colors.textPrimary }]}>
+                {stats.totalContacts}
+              </Text>
+              <Text style={[styles.quickStatLabel, { color: colors.textMuted }]}>
+                {t('adminDashboard.contacts')}
               </Text>
             </View>
           </View>
@@ -241,15 +293,25 @@ export default function AdminDashboardScreen() {
                 end={{ x: 1, y: 1 }}
               >
                 <View style={styles.metricCardContent}>
-                  <View style={[styles.metricIconContainer, { backgroundColor: `${metric.color}15` }]}>
-                    <LinearGradient
-                      colors={metric.gradient}
-                      style={styles.metricIconGradient}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                    >
-                      <Ionicons name={metric.icon as any} size={28} color="#ffffff" />
-                    </LinearGradient>
+                  <View style={styles.metricHeader}>
+                    <View style={[styles.metricIconContainer, { backgroundColor: `${metric.color}15` }]}>
+                      <LinearGradient
+                        colors={metric.gradient as any}
+                        style={styles.metricIconGradient}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                      >
+                        <Ionicons name={metric.icon as any} size={28} color="#ffffff" />
+                      </LinearGradient>
+                    </View>
+                    {metric.trend && (
+                      <View style={[styles.trendBadge, { backgroundColor: `${colors.success}20` }]}>
+                        <Ionicons name="arrow-up" size={12} color={colors.success} />
+                        <Text style={[styles.trendText, { color: colors.success }]}>
+                          {metric.trend}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                   <View style={styles.metricTextContainer}>
                     <Text style={[styles.metricLabel, { color: colors.textMuted }]}>
@@ -265,13 +327,73 @@ export default function AdminDashboardScreen() {
           ))}
         </View>
 
+        {/* Enhanced Map Section */}
+        <FadeInUp style={styles.section}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionHeaderLeft}>
+              <View style={[styles.sectionIconContainer, { backgroundColor: `${colors.primary}15` }]}>
+                <Ionicons name="map-outline" size={20} color={colors.primary} />
+              </View>
+              <View>
+                <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+                  {t('adminDashboard.companiesMap')}
+                </Text>
+                <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
+                  {t('adminDashboard.mapSubtitle')}
+                </Text>
+              </View>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.sectionBlock,
+              {
+                backgroundColor: colors.cardBg,
+                borderColor: colors.cardBorder,
+                padding: 0,
+                overflow: 'hidden',
+                ...Platform.select({
+                  ios: {
+                    shadowColor: colors.shadow,
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.1,
+                    shadowRadius: 8,
+                  },
+                  android: {
+                    elevation: 4,
+                  },
+                }),
+              },
+            ]}
+          >
+            <LeafletMap
+              height={300}
+              companies={stats.companies || []}
+            />
+            <View style={[styles.mapInfo, { backgroundColor: colors.cardBg }]}>
+              <Text style={[styles.mapInfoText, { color: colors.textMuted }]}>
+                {stats.companies ? stats.companies.filter(c => c.latitude && c.longitude).length : 0} {t('adminDashboard.companiesWithLocation')}
+              </Text>
+            </View>
+          </View>
+        </FadeInUp>
+
         {/* Enhanced Users by Role */}
         <FadeInUp style={styles.section}>
           <View style={styles.sectionHeaderRow}>
-            <Ionicons name="people-circle" size={20} color={colors.primary} />
-            <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-              {t('adminDashboard.usersByRole')}
-            </Text>
+            <View style={styles.sectionHeaderLeft}>
+              <View style={[styles.sectionIconContainer, { backgroundColor: `${colors.primary}15` }]}>
+                <Ionicons name="people-circle" size={20} color={colors.primary} />
+              </View>
+              <View>
+                <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+                  {t('adminDashboard.usersByRole')}
+                </Text>
+                <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
+                  {stats.totalUsers} {t('adminDashboard.totalUsers')}
+                </Text>
+              </View>
+            </View>
           </View>
           <View
             style={[
@@ -301,7 +423,7 @@ export default function AdminDashboardScreen() {
                   style={styles.roleCard}
                 >
                   <LinearGradient
-                    colors={getRoleGradient(role)}
+                    colors={getRoleGradient(role) as any}
                     style={styles.roleCardGradient}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -327,10 +449,19 @@ export default function AdminDashboardScreen() {
         {/* Enhanced User Statistics */}
         <FadeInUp style={styles.section}>
           <View style={styles.sectionHeaderRow}>
-            <Ionicons name="stats-chart" size={20} color={colors.primary} />
-            <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-              {t('adminDashboard.userStatistics')}
-            </Text>
+            <View style={styles.sectionHeaderLeft}>
+              <View style={[styles.sectionIconContainer, { backgroundColor: `${colors.primary}15` }]}>
+                <Ionicons name="stats-chart" size={20} color={colors.primary} />
+              </View>
+              <View>
+                <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+                  {t('adminDashboard.userStatistics')}
+                </Text>
+                <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
+                  {stats.userStats.length} {t('adminDashboard.users')}
+                </Text>
+              </View>
+            </View>
           </View>
           {stats.userStats.length === 0 ? (
             <View
@@ -385,7 +516,7 @@ export default function AdminDashboardScreen() {
                       <View style={styles.userHeader}>
                         <View style={styles.userInfo}>
                           <LinearGradient
-                            colors={getRoleGradient(userStat.user.role)}
+                            colors={getRoleGradient(userStat.user.role) as any}
                             style={styles.userAvatarGradient}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
@@ -437,7 +568,7 @@ export default function AdminDashboardScreen() {
                       </View>
                       <View style={[styles.progressBarContainer, { backgroundColor: `${colors.primary}10` }]}>
                         <LinearGradient
-                          colors={getRoleGradient(userStat.user.role)}
+                          colors={getRoleGradient(userStat.user.role) as any}
                           style={[styles.progressBarFill, { width: `${Math.min(activityPercentage, 100)}%` }]}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 0 }}
@@ -545,10 +676,19 @@ export default function AdminDashboardScreen() {
         {stats.recentActivities.length > 0 && (
           <FadeInUp style={styles.section}>
             <View style={styles.sectionHeaderRow}>
-              <Ionicons name="time-outline" size={20} color={colors.primary} />
-              <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-                {t('adminDashboard.recentActivities')}
-              </Text>
+              <View style={styles.sectionHeaderLeft}>
+                <View style={[styles.sectionIconContainer, { backgroundColor: `${colors.primary}15` }]}>
+                  <Ionicons name="time-outline" size={20} color={colors.primary} />
+                </View>
+                <View>
+                  <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+                    {t('adminDashboard.recentActivities')}
+                  </Text>
+                  <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
+                    {stats.recentActivities.length} {t('adminDashboard.recentItems')}
+                  </Text>
+                </View>
+              </View>
             </View>
             <View
               style={[
@@ -682,6 +822,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
+    marginBottom: 20,
+  },
+  quickStatsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 8,
+  },
+  quickStatItem: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 16,
+    alignItems: 'center',
+    gap: 6,
+  },
+  quickStatValue: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  quickStatLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    textAlign: 'center',
   },
   headerIconContainer: {
     width: 64,
@@ -712,11 +874,12 @@ const styles = StyleSheet.create({
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 8,
     marginBottom: 28,
   },
   metricCardWrapper: {
     width: (width - 48) / 2,
+    marginBottom: 12,
   },
   metricCard: {
     borderRadius: 24,
@@ -728,11 +891,28 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'space-between',
   },
+  metricHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  trendBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  trendText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
   metricIconContainer: {
     width: 56,
     height: 56,
     borderRadius: 16,
-    marginBottom: 16,
     overflow: 'hidden',
   },
   metricIconGradient: {
@@ -761,13 +941,31 @@ const styles = StyleSheet.create({
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
     marginBottom: 16,
+  },
+  sectionHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  sectionIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: -0.3,
+    marginBottom: 2,
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    fontWeight: '500',
   },
   sectionBlock: {
     borderRadius: 24,
@@ -993,6 +1191,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     padding: 20,
+    fontWeight: '500',
+  },
+  mapInfo: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0,0,0,0.05)',
+  },
+  mapInfoText: {
+    fontSize: 12,
     fontWeight: '500',
   },
 });

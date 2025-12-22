@@ -1,8 +1,15 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 import Toast, { ToastType } from '../components/Toast';
 
+type ToastOptions = {
+  type?: ToastType;
+  duration?: number;
+  actionLabel?: string;
+  onAction?: () => void | Promise<void>;
+};
+
 interface ToastContextType {
-  showToast: (message: string, type?: ToastType, duration?: number) => void;
+  showToast: (message: string, options?: ToastOptions) => void;
   showError: (message: string) => void;
   showSuccess: (message: string) => void;
   showInfo: (message: string) => void;
@@ -17,40 +24,54 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     type: ToastType;
     visible: boolean;
     duration: number;
+    actionLabel?: string;
+    onAction?: () => void | Promise<void>;
   }>({
     message: '',
     type: 'info',
     visible: false,
     duration: 3000,
+    actionLabel: undefined,
+    onAction: undefined,
   });
 
-  const showToast = (message: string, type: ToastType = 'info', duration: number = 3000) => {
+  const showToast = (
+    message: string,
+    { type = 'info', duration = 3000, actionLabel, onAction }: ToastOptions = {}
+  ) => {
     setToast({
       message,
       type,
       visible: true,
       duration,
+      actionLabel,
+      onAction,
     });
   };
 
   const showError = (message: string) => {
-    showToast(message, 'error', 4000);
+    showToast(message, { type: 'error', duration: 4000 });
   };
 
   const showSuccess = (message: string) => {
-    showToast(message, 'success', 3000);
+    showToast(message, { type: 'success', duration: 3000 });
   };
 
   const showInfo = (message: string) => {
-    showToast(message, 'info', 3000);
+    showToast(message, { type: 'info', duration: 3000 });
   };
 
   const showWarning = (message: string) => {
-    showToast(message, 'warning', 3500);
+    showToast(message, { type: 'warning', duration: 3500 });
   };
 
   const hideToast = () => {
-    setToast((prev) => ({ ...prev, visible: false }));
+    setToast((prev) => ({
+      ...prev,
+      visible: false,
+      actionLabel: undefined,
+      onAction: undefined,
+    }));
   };
 
   return (
@@ -69,6 +90,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         type={toast.type}
         visible={toast.visible}
         duration={toast.duration}
+        actionLabel={toast.actionLabel}
+        onAction={toast.onAction}
         onHide={hideToast}
       />
     </ToastContext.Provider>
@@ -82,5 +105,3 @@ export function useToast() {
   }
   return context;
 }
-
-

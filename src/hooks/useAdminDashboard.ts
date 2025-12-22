@@ -33,6 +33,7 @@ export interface AdminDashboardStats {
   };
   recentActivities: Activity[];
   userStats: UserStats[];
+  companies: Company[];
 }
 
 export function useAdminDashboard() {
@@ -167,6 +168,7 @@ export function useAdminDashboard() {
         usersByRole,
         recentActivities: (activities || []).slice(0, 10),
         userStats,
+        companies: companies || [],
       };
 
       setStats(dashboardStats);

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenShell from '../../components/ScreenShell';
 import FadeInUp from '../../components/FadeInUp';
@@ -7,13 +7,21 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../state/ThemeContext';
 import { useProducts } from '../../hooks/useProducts';
 import { Product } from '../../types/database';
+import { useAuth } from '../../hooks/useAuth';
+import { useToast } from '../../context/ToastContext';
+import { useConfirmDeleteWithUndo } from '../../hooks/useConfirmDeleteWithUndo';
 
 export default function ProductsScreen() {
-  const { products, categories, loading, createProduct, updateProduct, deleteProduct } = useProducts();
+  const { products, categories, loading, refetch, createProduct, updateProduct, deleteProduct } = useProducts();
+  const { appUser } = useAuth();
+  const { showError } = useToast();
+  const { confirmDeleteWithUndo } = useConfirmDeleteWithUndo();
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
+  const [currencyPickerVisible, setCurrencyPickerVisible] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [form, setForm] = useState({
     name: '',
     sku: '',
@@ -24,6 +32,7 @@ export default function ProductsScreen() {
 
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const currencyOptions = ['SAR', 'USD'];
 
   const getCategoryName = (categoryId: number | null) => {
     if (!categoryId) return '';
@@ -80,43 +89,57 @@ export default function ProductsScreen() {
       if (editingId) {
         const { error } = await updateProduct(editingId, data);
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to update product');
+          showError(error.message || 'Failed to update product');
         } else {
           setModalVisible(false);
         }
       } else {
         const { error } = await createProduct(data);
         if (error) {
-          Alert.alert(t('common.error') || 'Error', error.message || 'Failed to create product');
+          showError(error.message || 'Failed to create product');
         } else {
           setModalVisible(false);
         }
       }
     } catch (error: any) {
-      Alert.alert(t('common.error') || 'Error', error.message || 'An error occurred');
+      showError(error.message || 'An error occurred');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = (product: Product) => {
-    Alert.alert(
-      t('common.delete') || 'Delete',
-      t('products.deleteConfirm') || `Are you sure you want to delete ${product.name}?`,
-      [
-        { text: t('common.cancel') || 'Cancel', style: 'cancel' },
-        {
-          text: t('common.delete') || 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            const { error } = await deleteProduct(product.id);
-            if (error) {
-              Alert.alert(t('common.error') || 'Error', error.message || 'Failed to delete product');
-            }
-          },
-        },
-      ]
-    );
+    if (appUser?.role !== 'admin') return;
+
+    confirmDeleteWithUndo({
+      confirmTitle: t('common.delete') || 'Delete',
+      confirmMessage:
+        t('products.deleteConfirm') ||
+        `Are you sure you want to delete ${product.name}?`,
+      cancelLabel: t('common.cancel') || 'Cancel',
+      confirmLabel: t('common.delete') || 'Delete',
+      successMessage: t('products.deleted') || 'Product deleted',
+      undoSuccessMessage: t('products.restored') || 'Product restored',
+      deleteAction: () => deleteProduct(product.id),
+      restoreAction: () =>
+        createProduct({
+          name: product.name,
+          sku: product.sku,
+          category_id: product.category_id,
+          base_price: product.base_price,
+          currency: product.currency,
+          is_active: product.is_active,
+        }),
+    });
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -149,19 +172,32 @@ export default function ProductsScreen() {
         </Text>
       </View>
 
-      {loading ? (
-        <View style={styles.emptyContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : products.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-            {t('products.noProducts') || 'No products yet'}
-          </Text>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.listContent}>
-          {products.map((p, index) => (
+      <ScrollView
+        contentContainerStyle={[
+          styles.listContent,
+          (loading || products.length === 0) && styles.emptyScrollContent,
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {loading ? (
+          <View style={styles.emptyContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : products.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              {t('products.noProducts') || 'No products yet'}
+            </Text>
+          </View>
+        ) : (
+          products.map((p, index) => (
             <FadeInUp key={p.id} delay={60 * index}>
               <Pressable
                 style={[
@@ -171,12 +207,12 @@ export default function ProductsScreen() {
                 onPress={() => openEdit(p)}
               >
                 <View style={{ flex: 2 }}>
-                  <Text style={[styles.name, { color: colors.textPrimary }]}>
+                  <Text style={[styles.name, { color: colors.textPrimary, textAlign: 'left' }]}>
                     {p.name}
                   </Text>
                   {p.sku && (
                     <Text style={[styles.meta, { color: colors.textMuted }]}>
-                      SKU: {p.sku}
+                      Description: {p.sku}
                     </Text>
                   )}
                 </View>
@@ -185,29 +221,23 @@ export default function ProductsScreen() {
                     {getCategoryName(p.category_id) || '-'}
                   </Text>
                 </View>
-                <View
-                  style={{
-                    flex: 1,
-                    alignItems: 'flex-end',
-                    flexDirection: 'row',
-                    justifyContent: 'flex-end',
-                    gap: 8,
-                  }}
-                >
+                <View style={styles.priceWrapper}>
                   <Text style={[styles.priceBadge, { color: '#10b981' }]}>
                     {p.base_price
                       ? `${p.currency} ${Number(p.base_price).toLocaleString()}`
                       : '-'}
                   </Text>
-                  <TouchableOpacity onPress={() => handleDelete(p)} style={styles.deleteButton}>
-                    <Ionicons name="trash-outline" size={18} color="#ef4444" />
-                  </TouchableOpacity>
+                  {appUser?.role === 'admin' && (
+                    <TouchableOpacity onPress={() => handleDelete(p)} style={styles.deleteButton}>
+                      <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </Pressable>
             </FadeInUp>
-          ))}
-        </ScrollView>
-      )}
+          ))
+        )}
+      </ScrollView>
 
       <Modal
         transparent
@@ -290,13 +320,24 @@ export default function ProductsScreen() {
               <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
                 {t('products.modal.currency')}
               </Text>
-              <TextInput
-                style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
-                placeholder="USD"
-                placeholderTextColor="#6b7280"
-                value={form.currency}
-                onChangeText={(text) => setForm((f) => ({ ...f, currency: text }))}
-              />
+              <TouchableOpacity
+                style={[
+                  styles.modalInput,
+                  styles.dropdownButton,
+                  { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
+                ]}
+                onPress={() => setCurrencyPickerVisible(true)}
+              >
+                <Text
+                  style={[
+                    styles.dropdownText,
+                    { color: form.currency ? colors.textPrimary : '#6b7280' },
+                  ]}
+                >
+                  {form.currency || 'USD'}
+                </Text>
+                <Ionicons name="chevron-down" size={20} color={colors.textMuted} />
+              </TouchableOpacity>
             </View>
 
             <View style={styles.modalActions}>
@@ -326,6 +367,55 @@ export default function ProductsScreen() {
                 )}
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Currency Picker Modal */}
+      <Modal
+        transparent
+        visible={currencyPickerVisible}
+        animationType="slide"
+        onRequestClose={() => setCurrencyPickerVisible(false)}
+      >
+        <View style={styles.pickerBackdrop}>
+          <View
+            style={[
+              styles.pickerContainer,
+              { backgroundColor: colors.surface, borderColor: colors.cardBorder },
+            ]}
+          >
+            <View style={styles.pickerHeader}>
+              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>
+                {t('products.modal.currency') || 'Select Currency'}
+              </Text>
+              <TouchableOpacity onPress={() => setCurrencyPickerVisible(false)}>
+                <Ionicons name="close" size={24} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.pickerList}>
+              {currencyOptions.map((currency) => (
+                <TouchableOpacity
+                  key={currency}
+                  style={[
+                    styles.pickerItem,
+                    form.currency === currency && styles.pickerItemSelected,
+                    { borderBottomColor: colors.cardBorder },
+                  ]}
+                  onPress={() => {
+                    setForm((f) => ({ ...f, currency }));
+                    setCurrencyPickerVisible(false);
+                  }}
+                >
+                  <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>
+                    {currency}
+                  </Text>
+                  {form.currency === currency && (
+                    <Ionicons name="checkmark" size={20} color={colors.primary} />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -369,8 +459,8 @@ export default function ProductsScreen() {
                   style={[
                     styles.pickerItem,
                     form.category_id === category.id.toString() && styles.pickerItemSelected,
-                    { 
-                      borderBottomColor: colors.cardBorder 
+                    {
+                      borderBottomColor: colors.cardBorder
                     }
                   ]}
                   onPress={() => handleSelectCategory(category.id)}
@@ -419,6 +509,10 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     gap: 8,
   },
+  emptyScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -440,6 +534,13 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     padding: 4,
+  },
+  priceWrapper: {
+    flex: 1,
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
   },
   addButton: {
     paddingHorizontal: 12,

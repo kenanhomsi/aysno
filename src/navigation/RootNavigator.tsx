@@ -1,10 +1,10 @@
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect } from 'react';
+import { NavigationContainer, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createBottomTabNavigator, BottomTabBar } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform, ColorValue, TextStyle } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,11 +21,68 @@ import ProfileScreen from '../screens/profile/ProfileScreen';
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
 import { ThemeProvider, useTheme } from '../state/ThemeContext';
 import { useAuth } from '../hooks/useAuth';
+import { useNotifications } from '../context/NotificationContext';
+import NotificationsScreen from '../screens/notifications/NotificationsScreen';
+import ActivityFeedScreen from '../screens/activity/ActivityFeedScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-function HeaderControls() {
+// Bell icon component (left side)
+function BellIcon() {
+  const { colors, isDark } = useTheme();
+  const { unreadCount } = useNotifications();
+  const navigation = useNavigation<any>();
+
+  return (
+    <View style={styles.bellContainer}>
+      <TouchableOpacity
+        style={[
+          styles.bellButton,
+          {
+            borderColor: unreadCount > 0 ? colors.primary + '40' : colors.pillBorder,
+            backgroundColor: unreadCount > 0
+              ? (isDark ? colors.primary + '25' : colors.primary + '12')
+              : colors.pillBg,
+            ...Platform.select({
+              ios: {
+                shadowColor: unreadCount > 0 ? colors.primary : 'transparent',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: unreadCount > 0 ? 0.2 : 0,
+                shadowRadius: 6,
+              },
+              android: {
+                elevation: unreadCount > 0 ? 4 : 0,
+              },
+            }),
+          }
+        ]}
+        onPress={() => navigation.navigate('Notifications')}
+        activeOpacity={0.65}
+      >
+        <Ionicons
+          name={unreadCount > 0 ? "notifications" : "notifications-outline"}
+          size={21}
+          color={unreadCount > 0 ? colors.primary : colors.pillText}
+        />
+        {unreadCount > 0 && (
+          <View style={[
+            styles.badge,
+            {
+              backgroundColor: colors.error,
+              borderColor: colors.headerBg,
+            }
+          ]}>
+            <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : String(unreadCount)}</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+// Other controls component (right side)
+function OtherControls() {
   const { t, i18n } = useTranslation();
   const currentLang = i18n.language === 'ar' ? 'ar' : 'en';
   const { colors, mode, toggleTheme } = useTheme();
@@ -36,6 +93,7 @@ function HeaderControls() {
 
   return (
     <View style={styles.controlsRow}>
+      {/* Language switcher */}
       <View style={styles.langSwitchRow}>
         <TouchableOpacity
           style={[
@@ -47,6 +105,7 @@ function HeaderControls() {
             },
           ]}
           onPress={() => switchLanguage('en')}
+          activeOpacity={0.7}
         >
           <Text
             style={[
@@ -68,6 +127,7 @@ function HeaderControls() {
             },
           ]}
           onPress={() => switchLanguage('ar')}
+          activeOpacity={0.7}
         >
           <Text
             style={[
@@ -81,12 +141,14 @@ function HeaderControls() {
         </TouchableOpacity>
       </View>
 
+      {/* Theme toggle */}
       <TouchableOpacity
         style={[
           styles.themePill,
           { backgroundColor: colors.pillBg, borderColor: colors.pillBorder },
         ]}
         onPress={toggleTheme}
+        activeOpacity={0.7}
       >
         <Ionicons
           name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'}
@@ -98,14 +160,34 @@ function HeaderControls() {
   );
 }
 
+function CustomTabBar(props: any) {
+  const { i18n } = useTranslation();
+  const isRTL = i18n.language === 'ar';
+
+  // Apply RTL styling to the tab bar
+  const tabBarProps = isRTL
+    ? {
+      ...props,
+      style: [
+        props.style,
+        { flexDirection: 'row-reverse' as const }
+      ]
+    }
+    : props;
+
+  return <BottomTabBar {...tabBarProps} />;
+}
+
 function MainTabs() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { appUser } = useAuth();
+  const isRTL = i18n.language === 'ar';
 
   return (
     <Tab.Navigator
+      tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={({ route }) => ({
         headerShown: true,
         headerStyle: {
@@ -117,9 +199,9 @@ function MainTabs() {
           color: colors.headerText,
         },
         headerTintColor: colors.headerText,
-        headerRight: () => (
-          <HeaderControls />
-        ),
+        // Bell icon always on the left, other controls on the right
+        headerLeft: () => <BellIcon />,
+        headerRight: () => <OtherControls />,
         tabBarStyle: {
           backgroundColor: colors.tabBarBg,
           borderTopWidth: 1,
@@ -127,6 +209,7 @@ function MainTabs() {
           height: Platform.OS === 'ios' ? 88 : 64 + insets.bottom,
           paddingBottom: Platform.OS === 'ios' ? 24 : Math.max(insets.bottom, 8),
           paddingTop: 8,
+          flexDirection: isRTL ? 'row-reverse' : 'row',
           ...Platform.select({
             ios: {
               shadowColor: colors.shadow,
@@ -159,12 +242,14 @@ function MainTabs() {
         },
       })}
     >
-      <Tab.Screen
-        name="Dashboard"
-        component={DashboardScreen}
-        options={{ title: t('tabs.dashboard') }}
-      />
-      {(appUser?.role === 'admin' || appUser?.role === 'super-admin') && (
+      {appUser?.role !== 'admin' && (
+        <Tab.Screen
+          name="Dashboard"
+          component={DashboardScreen}
+          options={{ title: t('tabs.dashboard') }}
+        />
+      )}
+      {appUser?.role === 'admin' && (
         <Tab.Screen
           name="AdminDashboard"
           component={AdminDashboardScreen}
@@ -196,7 +281,7 @@ function MainTabs() {
         component={ProductsScreen}
         options={{ title: t('tabs.products') }}
       />
-      {appUser?.role === 'super-admin' && (
+      {appUser?.role === 'admin' && (
         <Tab.Screen
           name="Settings"
           component={SettingsScreen}
@@ -218,10 +303,15 @@ function AuthNavigator() {
   const { session, loading } = useAuth();
   const isAuthenticated = !!session;
 
+  // Log authentication state changes for debugging
+  useEffect(() => {
+    console.log('Auth state changed - isAuthenticated:', isAuthenticated, 'session:', session ? 'exists' : 'null');
+  }, [isAuthenticated, session]);
+
   if (loading) {
     return (
       <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
-        <Text style={[styles.loadingText, { color: colors.text }]}>
+        <Text style={[styles.loadingText, { color: colors.textPrimary }]}>
           {t('common.loading')}
         </Text>
       </View>
@@ -231,30 +321,54 @@ function AuthNavigator() {
   return (
     <>
       <NavigationContainer>
-        <Stack.Navigator 
+        <Stack.Navigator
           key={isAuthenticated ? 'authenticated' : 'unauthenticated'}
           screenOptions={{ headerShown: false }}
           initialRouteName={isAuthenticated ? 'Main' : 'Login'}
         >
           {!isAuthenticated ? (
             <>
-              <Stack.Screen 
-                name="Login" 
+              <Stack.Screen
+                name="Login"
                 component={LoginScreen}
-                options={{ animationEnabled: false }}
+                options={{ animation: 'none' }}
               />
-              <Stack.Screen 
-                name="Register" 
+              <Stack.Screen
+                name="Register"
                 component={RegisterScreen}
-                options={{ animationEnabled: false }}
+                options={{ animation: 'none' }}
               />
             </>
           ) : (
-            <Stack.Screen 
-              name="Main" 
-              component={MainTabs}
-              options={{ animationEnabled: false }}
-            />
+            <>
+              <Stack.Screen
+                name="Main"
+                component={MainTabs}
+                options={{ animation: 'none' }}
+              />
+              <Stack.Screen
+                name="Notifications"
+                component={NotificationsScreen}
+                options={{
+                  headerShown: true,
+                  title: 'Notifications',
+                  headerStyle: { backgroundColor: colors.headerBg },
+                  headerTintColor: colors.headerText,
+                  headerTitleStyle: { color: colors.headerText },
+                }}
+              />
+              <Stack.Screen
+                name="ActivityFeed"
+                component={ActivityFeedScreen}
+                options={{
+                  headerShown: true,
+                  title: 'Activity Feed',
+                  headerStyle: { backgroundColor: colors.headerBg },
+                  headerTintColor: colors.headerText,
+                  headerTitleStyle: { color: colors.headerText },
+                }}
+              />
+            </>
           )}
         </Stack.Navigator>
       </NavigationContainer>
@@ -276,11 +390,14 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 16,
   },
+  bellContainer: {
+    paddingLeft: 4,
+  },
   controlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginRight: 4,
+    paddingRight: 4,
   },
   langSwitchRow: {
     flexDirection: 'row',
@@ -288,18 +405,58 @@ const styles = StyleSheet.create({
   },
   langPill: {
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
   },
   langPillText: {
     fontSize: 12,
+    fontWeight: '600',
   },
   themePill: {
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
+  },
+  bellButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    position: 'relative',
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: {
+    position: 'absolute',
+    right: -3,
+    top: -3,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2.5,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 3,
+      },
+      android: {
+        elevation: 5,
+      },
+    }),
+  },
+  badgeText: {
+    color: 'white',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: -0.4,
   },
 });
 

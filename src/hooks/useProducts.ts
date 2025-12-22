@@ -8,6 +8,24 @@ export function useProducts() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  const ensureAuthenticated = async () => {
+    try {
+      const {
+        data: { session },
+        error,
+      } = await supabase.auth.getSession();
+
+      if (error || !session) {
+        return { session: null, error: new Error('Not authenticated. Please log in again.') };
+      }
+
+      return { session, error: null };
+    } catch (err) {
+      const authError = err instanceof Error ? err : new Error('Not authenticated. Please log in again.');
+      return { session: null, error: authError };
+    }
+  };
+
   const fetchCategories = async () => {
     if (!isSupabaseConfigured) return;
     try {
@@ -54,6 +72,16 @@ export function useProducts() {
   }, []);
 
   const createProduct = async (product: Omit<Product, 'id' | 'created_at' | 'updated_at'>) => {
+    if (!isSupabaseConfigured) {
+      const error = new Error('Supabase is not configured');
+      console.error('Error creating product:', error);
+      return { data: null, error };
+    }
+    const { error: authError } = await ensureAuthenticated();
+    if (authError) {
+      console.error('Error creating product:', authError);
+      return { data: null, error: authError };
+    }
     try {
       const { data, error: createError } = await supabase
         .from('product')
@@ -74,6 +102,16 @@ export function useProducts() {
   };
 
   const updateProduct = async (id: string, updates: Partial<Omit<Product, 'id' | 'created_at'>>) => {
+    if (!isSupabaseConfigured) {
+      const error = new Error('Supabase is not configured');
+      console.error('Error updating product:', error);
+      return { data: null, error };
+    }
+    const { error: authError } = await ensureAuthenticated();
+    if (authError) {
+      console.error('Error updating product:', authError);
+      return { data: null, error: authError };
+    }
     try {
       const { data, error: updateError } = await supabase
         .from('product')
@@ -95,13 +133,30 @@ export function useProducts() {
   };
 
   const deleteProduct = async (id: string) => {
+    if (!isSupabaseConfigured) {
+      const error = new Error('Supabase is not configured');
+      console.error('Error deleting product:', error);
+      return { error };
+    }
+    const { error: authError } = await ensureAuthenticated();
+    if (authError) {
+      console.error('Error deleting product:', authError);
+      return { error: authError };
+    }
     try {
-      const { error: deleteError } = await supabase
+      const { data, error: deleteError } = await supabase
         .from('product')
         .update({ is_active: false })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id')
+        .single();
 
       if (deleteError) throw deleteError;
+      if (!data) {
+        const notFoundError = new Error('Product not found');
+        console.error('Error deleting product:', notFoundError);
+        return { error: notFoundError };
+      }
       setProducts((prev) => prev.filter((p) => p.id !== id));
       return { error: null };
     } catch (err) {

@@ -1,12 +1,11 @@
 {
   "expo": {
-    "name": "my-app-ts",
-    "slug": "my-app-ts",
+    "name": "asyno",
+    "slug": "asyno",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -21,10 +20,22 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.aysnoadmin.asyno"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "baseUrl": "/",
+      "bundler": "metro"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "a387e9c6-a5bb-4c85-84e0-f473c4c538b9"
+      }
+    },
+    "owner": "aysnoadmin",
+    "plugins": [
+      "@react-native-community/datetimepicker"
+    ]
   }
 }

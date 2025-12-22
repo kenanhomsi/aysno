@@ -10,10 +10,20 @@ interface ToastProps {
   type?: ToastType;
   visible: boolean;
   duration?: number;
+  actionLabel?: string;
+  onAction?: () => void | Promise<void>;
   onHide: () => void;
 }
 
-export default function Toast({ message, type = 'info', visible, duration = 3000, onHide }: ToastProps) {
+export default function Toast({
+  message,
+  type = 'info',
+  visible,
+  duration = 3000,
+  actionLabel,
+  onAction,
+  onHide,
+}: ToastProps) {
   const { colors } = useTheme();
   const slideAnim = useRef(new Animated.Value(-100)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -61,6 +71,16 @@ export default function Toast({ message, type = 'info', visible, duration = 3000
     ]).start(() => {
       onHide();
     });
+  };
+
+  const handleActionPress = async () => {
+    try {
+      await onAction?.();
+    } catch (err) {
+      console.error('Toast action failed', err);
+    } finally {
+      hideToast();
+    }
   };
 
   if (!visible) return null;
@@ -113,6 +133,11 @@ export default function Toast({ message, type = 'info', visible, duration = 3000
       >
         <Ionicons name={getIconName()} size={20} color="#ffffff" />
         <Text style={styles.message}>{message}</Text>
+        {actionLabel && onAction && (
+          <TouchableOpacity onPress={handleActionPress} style={styles.actionButton}>
+            <Text style={styles.actionText}>{actionLabel}</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity onPress={hideToast} style={styles.closeButton}>
           <Ionicons name="close" size={18} color="#ffffff" />
         </TouchableOpacity>
@@ -155,9 +180,26 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     marginRight: 8,
   },
+  actionButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  actionText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   closeButton: {
     padding: 4,
   },
 });
+
+
+
+
+
+
+
+
 
 
