@@ -1,18 +1,33 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, Platform, ActivityIndicator, TextStyle } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, Modal, TextInput, TouchableOpacity, Pressable, Platform, ActivityIndicator, TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import ScreenShell from '../../components/ScreenShell';
 import FadeInUp from '../../components/FadeInUp';
 import { useTheme } from '../../state/ThemeContext';
-import { useContacts } from '../../hooks/useContacts';
-import { useCompanies } from '../../hooks/useCompanies';
-import { Contact } from '../../types/database';
+import { useContactsQuery } from '../../queries/contacts/queries';
+import { useCompaniesQuery } from '../../queries/companies/queries';
+import { Contact, Company } from '../../types/database';
 
 export default function CustomersScreen() {
-  const { contacts, loading } = useContacts();
-  const { companies } = useCompanies();
+  const {
+    data: contactsData,
+    isLoading: loading,
+    isFetchingNextPage: loadingMore,
+    hasNextPage: hasMore,
+    fetchNextPage,
+    refetch
+  } = useContactsQuery();
+
+  // Flatten pages from infinite query
+  const contacts = contactsData?.pages.flatMap(page => page.data) ?? [];
+  const totalCount = contactsData?.pages[0]?.count ?? null;
+
+  const { data: companiesData } = useCompaniesQuery();
+  const companies = companiesData?.pages.flatMap(page => page.data) ?? [];
   const [modalVisible, setModalVisible] = useState(false);
+
+  // React Query handles refetching automatically, no need for useFocusEffect
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: '',
@@ -27,7 +42,7 @@ export default function CustomersScreen() {
   const endTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'left' : 'right' };
 
   const getCompanyName = (companyId: string) => {
-    const company = companies.find((c) => c.id === companyId);
+    const company = companies.find((c: Company) => c.id === companyId);
     return company?.name || '';
   };
 
@@ -57,7 +72,7 @@ export default function CustomersScreen() {
             {t('customers.title')}
           </Text>
           <Text style={[styles.count, { color: colors.textMuted }, startTextAlign]}>
-            {t('customers.countLabel', { count: contacts.length })}
+            {t('customers.countLabel', { count: totalCount ?? contacts.length })}
           </Text>
         </View>
         <View style={[styles.headerActions, isRTL && styles.rowReverse]}>
@@ -146,12 +161,26 @@ export default function CustomersScreen() {
           </Text>
         </View>
       ) : (
-        <ScrollView
+        <FlatList
+          data={contacts}
+          keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-        >
-          {contacts.map((c, index) => (
-            <FadeInUp key={c.id} delay={60 * index}>
+          onEndReached={() => {
+            if (hasMore && !loadingMore && !loading) {
+              fetchNextPage();
+            }
+          }}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={
+            loadingMore ? (
+              <View style={styles.footerLoader}>
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            ) : null
+          }
+          renderItem={({ item: c, index }) => (
+            <FadeInUp delay={60 * index}>
               <Pressable
                 style={({ pressed }) => [
                   styles.card,
@@ -213,8 +242,8 @@ export default function CustomersScreen() {
                 </View>
               </Pressable>
             </FadeInUp>
-          ))}
-        </ScrollView>
+          )}
+        />
       )}
 
       <Modal
@@ -560,6 +589,10 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
+  },
+  footerLoader: {
+    paddingVertical: 20,
+    alignItems: 'center',
   },
 });
 

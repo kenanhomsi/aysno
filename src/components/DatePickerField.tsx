@@ -8,6 +8,7 @@ import {
   Platform,
   ViewStyle,
   TextStyle,
+  StyleProp,
 } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,12 +28,13 @@ type DatePickerFieldProps = {
   onChange: (value: string) => void;
   placeholder?: string;
   colors: ThemeColors;
-  containerStyle?: ViewStyle;
-  labelStyle?: TextStyle;
-  inputStyle?: ViewStyle;
-  textStyle?: TextStyle;
+  containerStyle?: StyleProp<ViewStyle>;
+  labelStyle?: StyleProp<TextStyle>;
+  inputStyle?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
   placeholderColor?: string;
   startTextAlign?: TextStyle;
+  editable?: boolean;
 };
 
 const DEFAULT_PLACEHOLDER = '#6b7280';
@@ -57,6 +59,7 @@ export default function DatePickerField({
   textStyle,
   placeholderColor = DEFAULT_PLACEHOLDER,
   startTextAlign,
+  editable = true,
 }: DatePickerFieldProps) {
   const [iosVisible, setIosVisible] = useState(false);
   const [tempDate, setTempDate] = useState<Date>(parseDate(value));
@@ -154,16 +157,18 @@ export default function DatePickerField({
 
   return (
     <View style={containerStyle}>
-      <Text style={[styles.label, labelStyle]}>{label}</Text>
+      <Text style={[styles.label, labelStyle, { color: colors.textMuted }]}>{label}</Text>
 
       <TouchableOpacity
         activeOpacity={0.8}
-        onPress={openPicker}
+        onPress={editable ? openPicker : undefined}
+        disabled={!editable}
         style={[
           styles.input,
           inputStyle,
           active && styles.inputActive,
           { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
+          !editable && { opacity: 0.5 },
         ]}
       >
         <Text

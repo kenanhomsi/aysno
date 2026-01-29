@@ -13,17 +13,17 @@ import RegisterScreen from '../screens/auth/RegisterScreen';
 import DashboardScreen from '../screens/dashboard/DashboardScreen';
 import CompaniesScreen from '../screens/companies/CompaniesScreen';
 import ContactsScreen from '../screens/contacts/ContactsScreen';
-import OpportunitiesScreen from '../screens/opportunities/OpportunitiesScreen';
 import QuotesScreen from '../screens/quotes/QuotesScreen';
 import ProductsScreen from '../screens/products/ProductsScreen';
-import SettingsScreen from '../screens/settings/SettingsScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
-import { ThemeProvider, useTheme } from '../state/ThemeContext';
+import UsersScreen from '../screens/admin/UsersScreen';
+import { useTheme } from '../state/ThemeContext';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../context/NotificationContext';
 import NotificationsScreen from '../screens/notifications/NotificationsScreen';
 import ActivityFeedScreen from '../screens/activity/ActivityFeedScreen';
+import AuditLogScreen from '../screens/admin/AuditLogScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -160,6 +160,14 @@ function OtherControls() {
   );
 }
 
+function HeaderControls() {
+  return (
+    <View style={styles.headerControlsRow}>
+      <OtherControls />
+    </View>
+  );
+}
+
 function CustomTabBar(props: any) {
   const { i18n } = useTranslation();
   const isRTL = i18n.language === 'ar';
@@ -201,7 +209,7 @@ function MainTabs() {
         headerTintColor: colors.headerText,
         // Bell icon always on the left, other controls on the right
         headerLeft: () => <BellIcon />,
-        headerRight: () => <OtherControls />,
+        headerRight: () => <HeaderControls />,
         tabBarStyle: {
           backgroundColor: colors.tabBarBg,
           borderTopWidth: 1,
@@ -234,7 +242,6 @@ function MainTabs() {
           else if (route.name === 'AdminDashboard') iconName = 'shield-checkmark-outline';
           else if (route.name === 'Companies') iconName = 'business-outline';
           else if (route.name === 'Contacts') iconName = 'people-circle-outline';
-          else if (route.name === 'Opportunities') iconName = 'trending-up-outline';
           else if (route.name === 'Quotes') iconName = 'document-text-outline';
           else if (route.name === 'Products') iconName = 'cube-outline';
           else if (route.name === 'Settings') iconName = 'settings-outline';
@@ -249,7 +256,7 @@ function MainTabs() {
           options={{ title: t('tabs.dashboard') }}
         />
       )}
-      {appUser?.role === 'admin' && (
+      {(appUser?.role === 'admin' || appUser?.role === 'super-admin') && (
         <Tab.Screen
           name="AdminDashboard"
           component={AdminDashboardScreen}
@@ -267,11 +274,6 @@ function MainTabs() {
         options={{ title: t('tabs.contacts') }}
       />
       <Tab.Screen
-        name="Opportunities"
-        component={OpportunitiesScreen}
-        options={{ title: t('tabs.opportunities') }}
-      />
-      <Tab.Screen
         name="Quotes"
         component={QuotesScreen}
         options={{ title: t('tabs.quotes') }}
@@ -281,13 +283,6 @@ function MainTabs() {
         component={ProductsScreen}
         options={{ title: t('tabs.products') }}
       />
-      {appUser?.role === 'admin' && (
-        <Tab.Screen
-          name="Settings"
-          component={SettingsScreen}
-          options={{ title: t('tabs.settings') }}
-        />
-      )}
       <Tab.Screen
         name="Profile"
         component={ProfileScreen}
@@ -303,10 +298,7 @@ function AuthNavigator() {
   const { session, loading } = useAuth();
   const isAuthenticated = !!session;
 
-  // Log authentication state changes for debugging
-  useEffect(() => {
-    console.log('Auth state changed - isAuthenticated:', isAuthenticated, 'session:', session ? 'exists' : 'null');
-  }, [isAuthenticated, session]);
+
 
   if (loading) {
     return (
@@ -351,7 +343,7 @@ function AuthNavigator() {
                 component={NotificationsScreen}
                 options={{
                   headerShown: true,
-                  title: 'Notifications',
+                  title: t('tabs.notifications'),
                   headerStyle: { backgroundColor: colors.headerBg },
                   headerTintColor: colors.headerText,
                   headerTitleStyle: { color: colors.headerText },
@@ -362,7 +354,29 @@ function AuthNavigator() {
                 component={ActivityFeedScreen}
                 options={{
                   headerShown: true,
-                  title: 'Activity Feed',
+                  title: t('tabs.activityFeed'),
+                  headerStyle: { backgroundColor: colors.headerBg },
+                  headerTintColor: colors.headerText,
+                  headerTitleStyle: { color: colors.headerText },
+                }}
+              />
+              <Stack.Screen
+                name="AuditLogs"
+                component={AuditLogScreen}
+                options={{
+                  headerShown: true,
+                  title: t('tabs.auditLogs'),
+                  headerStyle: { backgroundColor: colors.headerBg },
+                  headerTintColor: colors.headerText,
+                  headerTitleStyle: { color: colors.headerText },
+                }}
+              />
+              <Stack.Screen
+                name="Users"
+                component={UsersScreen}
+                options={{
+                  headerShown: true,
+                  title: t('tabs.users'),
                   headerStyle: { backgroundColor: colors.headerBg },
                   headerTintColor: colors.headerText,
                   headerTitleStyle: { color: colors.headerText },
@@ -394,6 +408,12 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingRight: 4,
+  },
+  headerControlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

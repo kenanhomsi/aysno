@@ -5,7 +5,6 @@ type GenerateQuotePdfParams = {
   quote: Quote;
   company: Company | null;
   contact: Contact | null;
-  opportunityName?: string | null;
   items: QuoteItem[];
 };
 
@@ -19,6 +18,8 @@ type QuotePdfHtmlOptions = {
   /** For web: show a preview toolbar and ensure the document has a title */
   webPreview?: boolean;
   documentTitle?: string;
+  /** Watermark text to display across the PDF (e.g., "Created by: X — Exported by: Y") */
+  watermarkText?: string;
 };
 
 const sanitizeFileName = (value: string) =>
@@ -33,12 +34,12 @@ const formatMoney = (value: number, currency: string) => {
   try {
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
-      currency: currency || 'USD',
+      currency: currency || 'SAR',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(value || 0);
   } catch {
-    return `${currency || 'USD'} ${value?.toFixed?.(2) ?? '0.00'}`;
+    return `${currency || 'SAR'} ${value?.toFixed?.(2) ?? '0.00'}`;
   }
 };
 
@@ -54,7 +55,7 @@ const buildContactName = (contact: Contact | null) => {
 };
 
 export function buildQuotePdfHtml(
-  { quote, company, contact, opportunityName, items }: GenerateQuotePdfParams,
+  { quote, company, contact, items }: GenerateQuotePdfParams,
   options: QuotePdfHtmlOptions = {}
 ): { html: string; fileName: string } {
   const clientName = company?.name || 'Client';
@@ -110,6 +111,19 @@ export function buildQuotePdfHtml(
     `
     : '';
 
+  // Build watermark overlay if watermark text is provided
+  const watermarkOverlay = options.watermarkText
+    ? `
+      <div class="watermark-overlay">
+        ${Array(20).fill(0).map((_, i) => `
+          <div class="watermark-line" style="transform: rotate(-45deg); position: absolute; left: ${(i % 4) * 25}%; top: ${Math.floor(i / 4) * 15}%; opacity: 0.15; font-size: 24px; color: #ef4444; font-weight: 700; white-space: nowrap; pointer-events: none;">
+            ${options.watermarkText}
+          </div>
+        `).join('')}
+      </div>
+    `
+    : '';
+
   const html = `
     <html>
       <head>
@@ -118,11 +132,13 @@ export function buildQuotePdfHtml(
         <style>
           @media print { .no-print { display: none !important; } body { padding: 0; } .page { box-shadow: none !important; margin: 0 !important; } }
           body { margin: 0; background: #e5e7eb; }
-          .page { background: #ffffff; width: 210mm; min-height: 297mm; margin: 24px auto; padding: 18mm 16mm; box-shadow: 0 10px 30px rgba(0,0,0,0.12); }
+          .page { background: #ffffff; width: 210mm; min-height: 297mm; margin: 24px auto; padding: 18mm 16mm; box-shadow: 0 10px 30px rgba(0,0,0,0.12); position: relative; }
+          .watermark-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+          .watermark-line { user-select: none; }
           .toolbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; background: #111827; color: #f9fafb; }
           .toolbarTitle { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
           .toolbarBtn { border: 0; background: #4f46e5; color: #fff; padding: 8px 12px; border-radius: 10px; font-weight: 700; cursor: pointer; }
-          .content { font-family: Arial, sans-serif; color: #111827; }
+          .content { font-family: Arial, sans-serif; color: #111827; position: relative; z-index: 2; }
           h1 { margin: 0 0 8px 0; font-size: 26px; }
           .topBar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
           .brandBlock { font-size: 12px; color: #6b7280; }
@@ -146,6 +162,7 @@ export function buildQuotePdfHtml(
       <body>
         ${toolbar}
         <div class="page">
+        ${watermarkOverlay}
         <div class="content">
         <div class="topBar">
           <div class="brandBlock">
@@ -157,7 +174,7 @@ export function buildQuotePdfHtml(
             <div><strong>Date:</strong> ${quote.quote_date || dateLabel}</div>
             <div><strong>Valid until:</strong> ${quote.expiry_date || '—'}</div>
             <div><strong>Status:</strong> ${quote.status || 'draft'}</div>
-            <div><strong>Currency:</strong> ${quote.currency || 'USD'}</div>
+            <div><strong>Currency:</strong> ${quote.currency || 'SAR'}</div>
           </div>
         </div>
 
@@ -169,10 +186,12 @@ export function buildQuotePdfHtml(
             ${company?.email ? `<div style="font-size:12px;">${company.email}</div>` : ''}
             ${company?.phone ? `<div style="font-size:12px;">${company.phone}</div>` : ''}
           </div>
+          ${quote.lost_reason ? `
           <div class="card">
-            <div class="label">Opportunity</div>
-            <div class="value">${opportunityName || 'No opportunity'}</div>
+            <div class="label">Lost Reason</div>
+            <div class="value">${quote.lost_reason}</div>
           </div>
+          ` : ''}
         </div>
 
         <div class="section">
@@ -228,8 +247,11 @@ export function buildQuotePdfHtml(
   return { html, fileName };
 }
 
-export async function generateQuotePdf(params: GenerateQuotePdfParams): Promise<GeneratedPdf> {
-  const { html, fileName } = buildQuotePdfHtml(params);
+export async function generateQuotePdf(
+  params: GenerateQuotePdfParams,
+  options: QuotePdfHtmlOptions = {}
+): Promise<GeneratedPdf> {
+  const { html, fileName } = buildQuotePdfHtml(params, options);
 
   const { uri } = await Print.printToFileAsync({
     html,

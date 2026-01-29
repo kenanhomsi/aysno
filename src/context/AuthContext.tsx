@@ -1,9 +1,12 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, ReactNode } from 'react';
 import { Session, User, AuthError } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from '../utils/supabase';
 import { AppUser } from '../types/database';
 import { registerForPushNotificationsAsync } from '../utils/pushNotifications';
+import { logAuthEvent } from '../utils/auditLog';
+import { useAppActive } from '../hooks/useAppActive';
+import { queryClient } from '../lib/queryClient';
 
 interface AuthContextType {
   session: Session | null;
@@ -29,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAppUser(null);
       return;
     }
-    
+
     try {
       const { data, error } = await supabase
         .from('app_user')
@@ -56,6 +59,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Track if initial loading is complete
+  const initialLoadCompleteRef = useRef(false);
+
   useEffect(() => {
     // If Supabase is not configured, skip auth initialization
     if (!isSupabaseConfigured) {
@@ -78,49 +84,77 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.error('Error fetching app user on init:', err);
         });
       }
+      initialLoadCompleteRef.current = true;
       setLoading(false);
     }).catch((error) => {
       console.error('Error in getSession:', error);
+      initialLoadCompleteRef.current = true;
       setLoading(false);
     });
 
     // Listen for auth changes
     let subscription: { unsubscribe: () => void } | null = null;
-    
+
     try {
-    const {
+      const {
         data: { subscription: authSubscription },
-    } = supabase.auth.onAuthStateChange(async (event, session) => {
+      } = supabase.auth.onAuthStateChange(async (event, session) => {
         try {
-      // On SIGNED_OUT event, ensure we clear everything
-      if (event === 'SIGNED_OUT' || !session) {
-        setSession(null);
-        setUser(null);
-        setAppUser(null);
-      } else {
-        setSession(session);
-        setUser(session?.user ?? null);
-        if (session?.user) {
-          await fetchAppUser(session.user.id);
-          // Register push token after we have a valid session/user
-          registerForPushNotificationsAsync(session.user.id).catch((err) => {
-            console.warn('Push registration failed:', err?.message || err);
-          });
-        } else {
-          setAppUser(null);
-        }
-      }
+          // On SIGNED_OUT event, ensure we clear everything
+          if (event === 'SIGNED_OUT' || !session) {
+            // Log logout before clearing state
+            // Note: We check user state before clearing - if it's null, we skip logging
+            setUser((currentUser) => {
+              if (currentUser?.id) {
+                logAuthEvent('auth.logout', { event }).catch(() => {
+                  // Silently fail - audit logging is non-critical
+                });
+              }
+              return null;
+            });
+            setSession(null);
+            setAppUser(null);
+          } else {
+            setSession(session);
+            setUser(session?.user ?? null);
+            if (session?.user) {
+              await fetchAppUser(session.user.id);
+              // Register push token after we have a valid session/user
+              registerForPushNotificationsAsync(session.user.id).catch((err) => {
+                console.warn('Push registration failed:', err?.message || err);
+              });
+              // Log login for SIGNED_IN event (automatic logins, e.g., on app start)
+              if (event === 'SIGNED_IN') {
+                logAuthEvent('auth.login', { event, method: 'session_restore' }).catch(() => {
+                  // Silently fail - audit logging is non-critical
+                });
+              }
+            } else {
+              setAppUser(null);
+            }
+          }
         } catch (error) {
           console.error('Error in auth state change handler:', error);
         } finally {
+          initialLoadCompleteRef.current = true;
           setLoading(false);
         }
       });
       subscription = authSubscription;
     } catch (error) {
       console.error('Error setting up auth listener:', error);
+      initialLoadCompleteRef.current = true;
       setLoading(false);
     }
+
+    // Safety timeout: if loading takes more than 10 seconds, force it to stop
+    const timeoutId = setTimeout(() => {
+      if (!initialLoadCompleteRef.current) {
+        console.warn('Auth initialization timeout - forcing loading to stop');
+        initialLoadCompleteRef.current = true;
+        setLoading(false);
+      }
+    }, 10000); // 10 seconds timeout
 
     return () => {
       if (subscription) {
@@ -130,14 +164,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.error('Error unsubscribing from auth:', error);
         }
       }
+      clearTimeout(timeoutId);
     };
   }, []);
+
+  // Refresh session when app becomes active (foreground) - but only after initial load
+  useAppActive(() => {
+    // Only refresh if initial load is complete
+    if (initialLoadCompleteRef.current && session) {
+      refreshAppUser();
+    }
+  });
 
   const signIn = async (email: string, password: string) => {
     if (!isSupabaseConfigured) {
       return { error: { message: 'Supabase is not configured. Please set environment variables.', name: 'ConfigurationError', status: 500 } as AuthError };
     }
-    
+
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
@@ -155,6 +198,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         registerForPushNotificationsAsync(data.user.id).catch((err) => {
           console.warn('Push registration failed:', err?.message || err);
         });
+        // Log successful login
+        logAuthEvent('auth.login', { method: 'password' }).catch(() => {
+          // Silently fail - audit logging is non-critical
+        });
       }
 
       return { error: null };
@@ -167,7 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!isSupabaseConfigured) {
       return { error: { message: 'Supabase is not configured. Please set environment variables.', name: 'ConfigurationError', status: 500 } as AuthError };
     }
-    
+
     try {
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -219,6 +266,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     try {
+      // Log logout before clearing state (while we still have user info)
+      if (user?.id) {
+        logAuthEvent('auth.logout', { method: 'manual' }).catch(() => {
+          // Silently fail - audit logging is non-critical
+        });
+      }
+
+      // Clear React Query cache - remove all cached data for user and other tables
+      try {
+        queryClient.clear();
+        console.log('React Query cache cleared successfully');
+      } catch (queryError) {
+        console.error('Error clearing React Query cache:', queryError);
+        // Continue even if cache clear fails
+      }
+
       // First, clear ALL AsyncStorage to remove all saved state including session
       try {
         await AsyncStorage.clear();
@@ -236,7 +299,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.error('Error in AsyncStorage fallback clear:', fallbackError);
         }
       }
-      
+
       // Clear Supabase session (this should not restore anything since AsyncStorage is already cleared)
       if (isSupabaseConfigured) {
         try {
@@ -246,15 +309,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Continue even if Supabase signOut fails
         }
       }
-      
+
       // Clear all local state immediately - this triggers navigation change
       setSession(null);
       setUser(null);
       setAppUser(null);
-      
+
     } catch (error) {
       console.error('Error signing out:', error);
       // Even if signout fails, clear local state and storage to ensure logout
+
+      // Clear React Query cache
+      try {
+        queryClient.clear();
+      } catch (queryError) {
+        console.error('Error clearing React Query cache on error:', queryError);
+      }
+
       try {
         await AsyncStorage.clear();
       } catch (storageError) {
@@ -269,7 +340,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.error('Error in AsyncStorage fallback clear on error:', fallbackError);
         }
       }
-      
+
       // Always clear local state to ensure logout
       setSession(null);
       setUser(null);

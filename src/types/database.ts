@@ -4,7 +4,6 @@ export interface Activity {
   id: string;
   company_id: string;
   contact_id: string | null;
-  opportunity_id: string | null;
   type_id: number;
   subject: string;
   description: string | null;
@@ -28,7 +27,8 @@ export interface ActivityType {
 export interface AppUser {
   id: string;
   full_name: string;
-  role: 'super-admin' | 'admin' | 'manager' | 'sales_rep';
+  role: 'super-admin' | 'admin' | 'manager' | 'sales_rep' | 'data_entry';
+  can_approve_quotes: boolean; // default: false
   created_at: string;
 }
 
@@ -78,29 +78,6 @@ export interface Contact {
   updated_at: string;
 }
 
-export interface Opportunity {
-  id: string;
-  company_id: string;
-  primary_contact_id: string | null;
-  name: string;
-  stage_id: number;
-  amount: number | null;
-  probability: number | null;
-  expected_close_date: string | null;
-  owner_id: string | null;
-  status: string; // default: 'open'
-  lost_reason: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface OpportunityStage {
-  id: number;
-  name: string;
-  order_index: number;
-  is_closed: boolean; // default: false
-  is_won: boolean; // default: false
-}
 
 export interface Product {
   id: string;
@@ -119,16 +96,28 @@ export interface ProductCategory {
   name: string;
 }
 
+export interface OpportunityStage {
+  id: number;
+  name: string;
+  order_index: number;
+  is_closed: boolean;
+  is_won: boolean;
+}
+
 export interface Quote {
   id: string;
-  opportunity_id: string | null;
+  contact_id: string | null;
   company_id: string;
   created_by: string | null;
   quote_date: string;
   expiry_date: string | null;
-  status: string; // default: 'draft'
+  status: string; // default: 'draft' - can be: 'draft', 'sent', 'pending_approval', 'changes_requested', 'approved', 'rejected'
   total_amount: number; // default: 0
   currency: string; // default: 'USD'
+  lost_reason: string | null;
+  reviewed_by: string | null; // user who approved/rejected/requested changes
+  reviewed_at: string | null; // timestamp of review
+  review_comment: string | null; // comment from approver (reject reason or requested changes)
   created_at: string;
   updated_at: string;
 }
@@ -180,6 +169,20 @@ export interface PushDevice {
   last_seen_at: string;
 }
 
+export interface AuditLog {
+  id: string;
+  created_at: string;
+  actor_user_id: string | null;
+  action: string;
+  table_name: string;
+  entity_id: string | null;
+  company_id: string | null;
+  old_row: any | null; // jsonb
+  new_row: any | null; // jsonb
+  meta: any; // jsonb
+  source: string; // 'db_trigger' | 'client_auth'
+}
+
 // Helper types for database operations
 export type Database = {
   public: {
@@ -213,16 +216,6 @@ export type Database = {
         Row: Contact;
         Insert: Omit<Contact, 'id' | 'created_at' | 'updated_at'>;
         Update: Partial<Omit<Contact, 'id' | 'created_at'>>;
-      };
-      opportunity: {
-        Row: Opportunity;
-        Insert: Omit<Opportunity, 'id' | 'created_at' | 'updated_at'>;
-        Update: Partial<Omit<Opportunity, 'id' | 'created_at'>>;
-      };
-      opportunity_stage: {
-        Row: OpportunityStage;
-        Insert: Omit<OpportunityStage, 'id'>;
-        Update: Partial<Omit<OpportunityStage, 'id'>>;
       };
       product: {
         Row: Product;
@@ -258,6 +251,11 @@ export type Database = {
         Row: PushDevice;
         Insert: Omit<PushDevice, 'id' | 'created_at' | 'last_seen_at'>;
         Update: Partial<Omit<PushDevice, 'id' | 'created_at'>>;
+      };
+      audit_log: {
+        Row: AuditLog;
+        Insert: Omit<AuditLog, 'id' | 'created_at'>;
+        Update: Partial<Omit<AuditLog, 'id' | 'created_at'>>;
       };
     };
   };

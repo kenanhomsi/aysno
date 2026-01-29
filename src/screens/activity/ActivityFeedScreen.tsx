@@ -1,67 +1,82 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import ScreenShell from '../../components/ScreenShell';
 import { useTheme } from '../../state/ThemeContext';
 import { supabase, isSupabaseConfigured } from '../../utils/supabase';
-import { ActivityEvent } from '../../types/database';
+import { useActivityEventsQuery } from '../../queries/activityEvents/queries';
+import { queryKeys } from '../../queryKeys';
 
 export default function ActivityFeedScreen() {
   const { colors } = useTheme();
-  const [events, setEvents] = useState<ActivityEvent[]>([]);
-  const [loading, setLoading] = useState(false);
+  const queryClient = useQueryClient();
 
-  const fetchEvents = async () => {
-    if (!isSupabaseConfigured) return;
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('activity_event')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(200);
-      if (error) throw error;
-      setEvents((data || []) as any);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const {
+    data: eventsData,
+    isLoading: loading,
+    isFetchingNextPage: loadingMore,
+    hasNextPage: hasMore,
+    fetchNextPage,
+    refetch,
+  } = useActivityEventsQuery();
 
-  useEffect(() => {
-    fetchEvents().catch(() => null);
-  }, []);
+  // Flatten pages from infinite query
+  const events = eventsData?.pages.flatMap(page => page.data) ?? [];
 
+  // Set up realtime subscription for activity events
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     const channel = supabase
       .channel('activity_event_feed')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_event' }, () => {
-        fetchEvents().catch(() => null);
+        // Invalidate activity events query to refetch
+        queryClient.invalidateQueries({ queryKey: queryKeys.activityEvents.all });
       })
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [queryClient]);
 
   return (
     <ScreenShell>
       <Text style={[styles.title, { color: colors.textPrimary }]}>Activity Feed</Text>
-      <ScrollView contentContainerStyle={styles.list}>
-        {loading && <Text style={{ color: colors.textMuted }}>Loading…</Text>}
-        {!loading && events.length === 0 ? (
-          <Text style={{ color: colors.textMuted }}>No activity yet</Text>
-        ) : (
-          events.map((e) => (
-            <View key={e.id} style={[styles.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{e.title}</Text>
-              {!!e.body && <Text style={[styles.cardBody, { color: colors.textMuted }]}>{e.body}</Text>}
-              <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
-                {e.event_type} • {new Date(e.created_at).toLocaleString()}
-              </Text>
+      <FlatList
+        data={events}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        onEndReached={() => {
+          if (hasMore && !loadingMore && !loading) {
+            fetchNextPage();
+          }
+        }}
+        onEndReachedThreshold={0.4}
+        ListEmptyComponent={
+          loading ? (
+            <View style={styles.emptyContainer}>
+              <ActivityIndicator size="large" color={colors.primary} />
             </View>
-          ))
+          ) : (
+            <Text style={{ color: colors.textMuted }}>No activity yet</Text>
+          )
+        }
+        ListFooterComponent={
+          loadingMore ? (
+            <View style={styles.footerLoader}>
+              <ActivityIndicator size="small" color={colors.primary} />
+            </View>
+          ) : null
+        }
+        renderItem={({ item: e }) => (
+          <View style={[styles.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{e.title}</Text>
+            {!!e.body && <Text style={[styles.cardBody, { color: colors.textMuted }]}>{e.body}</Text>}
+            <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
+              {e.event_type} • {new Date(e.created_at).toLocaleString()}
+            </Text>
+          </View>
         )}
-      </ScrollView>
+      />
     </ScreenShell>
   );
 }
@@ -73,6 +88,14 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 15, fontWeight: '800' },
   cardBody: { marginTop: 4, fontSize: 13 },
   cardMeta: { marginTop: 8, fontSize: 11 },
+  emptyContainer: {
+    paddingVertical: 40,
+    alignItems: 'center',
+  },
+  footerLoader: {
+    paddingVertical: 20,
+    alignItems: 'center',
+  },
 });
 
 

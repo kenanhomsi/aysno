@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Asyno CRM Icon</title>
+  <desc id="desc">Rounded gradient tile with a connected pipeline forming the A of Asyno to reflect CRM, quotes, and pipeline tracking.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="20%" y1="10%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="track" x1="30%" y1="20%" x2="70%" y2="80%">
+      <stop offset="0%" stop-color="#c7d2fe"/>
+      <stop offset="100%" stop-color="#a5f3fc"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="42" y="42" width="940" height="940" rx="210" fill="url(#bg)"/>
+  <rect x="42" y="42" width="940" height="940" rx="210" fill="url(#shine)"/>
+
+  <!-- Outer ring for “platform” feel -->
+  <circle cx="512" cy="512" r="380" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="26"/>
+
+  <!-- Connected pipeline forming an A -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M278 720C360 540 444 360 512 302c68 58 152 238 234 418" stroke="url(#track)" stroke-width="42"/>
+    <path d="M362 648h300" stroke="#e0f2fe" stroke-width="40" opacity="0.9"/>
+    <path d="M410 540h204" stroke="#ffffff" stroke-opacity="0.75" stroke-width="30"/>
+  </g>
+
+  <!-- Nodes representing leads/companies/quotes -->
+  <g fill="#ffffff" stroke="#0ea5e9" stroke-width="10">
+    <circle cx="512" cy="292" r="46" fill="#22d3ee"/>
+    <circle cx="342" cy="700" r="46" fill="#6366f1"/>
+    <circle cx="682" cy="700" r="46" fill="#22d3ee"/>
+    <circle cx="362" cy="648" r="28" />
+    <circle cx="662" cy="648" r="28" />
+    <circle cx="512" cy="540" r="34" fill="#ffffff"/>
+  </g>
+
+  <!-- Arrow to imply progress/win -->
+  <path d="M512 214c42 18 84 44 118 76l-38 40c-26-24-52-42-80-54l0-62z" fill="#ffffff" fill-opacity="0.9"/>
+</svg>
+
