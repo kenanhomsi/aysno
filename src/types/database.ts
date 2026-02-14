@@ -1,5 +1,3 @@
-// Database Types based on Supabase Schema
-
 export interface Activity {
   id: string;
   company_id: string;
@@ -10,7 +8,7 @@ export interface Activity {
   due_at: string | null;
   start_at: string | null;
   end_at: string | null;
-  status: string; // default: 'planned'
+  status: string;
   outcome: string | null;
   created_by: string | null;
   assigned_to: string | null;
@@ -28,7 +26,7 @@ export interface AppUser {
   id: string;
   full_name: string;
   role: 'super-admin' | 'admin' | 'manager' | 'sales_rep' | 'data_entry';
-  can_approve_quotes: boolean; // default: false
+  can_approve_quotes: boolean;
   created_at: string;
 }
 
@@ -56,7 +54,7 @@ export interface Company {
   latitude: number | null;
   longitude: number | null;
   owner_id: string | null;
-  status: string; // default: 'prospect'
+  status: string;
   source: string | null;
   created_at: string;
   updated_at: string;
@@ -72,12 +70,11 @@ export interface Contact {
   phone: string | null;
   mobile: string | null;
   whatsapp: string | null;
-  is_decision_maker: boolean; // default: false
+  is_decision_maker: boolean;
   owner_id: string | null;
   created_at: string;
   updated_at: string;
 }
-
 
 export interface Product {
   id: string;
@@ -85,8 +82,8 @@ export interface Product {
   sku: string | null;
   category_id: number | null;
   base_price: number | null;
-  currency: string; // default: 'USD'
-  is_active: boolean; // default: true
+  currency: string;
+  is_active: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -96,28 +93,22 @@ export interface ProductCategory {
   name: string;
 }
 
-export interface OpportunityStage {
-  id: number;
-  name: string;
-  order_index: number;
-  is_closed: boolean;
-  is_won: boolean;
-}
-
 export interface Quote {
   id: string;
+  name: string | null;
   contact_id: string | null;
   company_id: string;
   created_by: string | null;
   quote_date: string;
   expiry_date: string | null;
-  status: string; // default: 'draft' - can be: 'draft', 'sent', 'pending_approval', 'changes_requested', 'approved', 'rejected'
-  total_amount: number; // default: 0
-  currency: string; // default: 'USD'
+  status: string;
+  total_amount: number;
+  currency: string;
   lost_reason: string | null;
-  reviewed_by: string | null; // user who approved/rejected/requested changes
-  reviewed_at: string | null; // timestamp of review
-  review_comment: string | null; // comment from approver (reject reason or requested changes)
+  note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_comment: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -127,10 +118,16 @@ export interface QuoteItem {
   quote_id: string;
   product_id: string | null;
   description: string | null;
-  quantity: number; // default: 1
+  quantity: number;
   unit_price: number;
-  discount_percent: number; // default: 0
-  line_total: number; // default: 0
+  discount_percent: number;
+  line_total: number;
+}
+
+export interface Invoice {
+  id: string;
+  quote_id: string;
+  created_at: string;
 }
 
 export interface ActivityEvent {
@@ -142,7 +139,7 @@ export interface ActivityEvent {
   entity_id: string;
   title: string;
   body: string | null;
-  data: any; // jsonb
+  data: any;
   created_at: string;
 }
 
@@ -153,7 +150,7 @@ export interface Notification {
   type: string;
   title: string;
   body: string;
-  data: any; // jsonb
+  data: any;
   read_at: string | null;
   created_at: string;
   sent_at: string | null;
@@ -177,13 +174,12 @@ export interface AuditLog {
   table_name: string;
   entity_id: string | null;
   company_id: string | null;
-  old_row: any | null; // jsonb
-  new_row: any | null; // jsonb
-  meta: any; // jsonb
-  source: string; // 'db_trigger' | 'client_auth'
+  old_row: any | null;
+  new_row: any | null;
+  meta: any;
+  source: string;
 }
 
-// Helper types for database operations
 export type Database = {
   public: {
     Tables: {
@@ -237,6 +233,11 @@ export type Database = {
         Insert: Omit<QuoteItem, 'id'>;
         Update: Partial<Omit<QuoteItem, 'id'>>;
       };
+      invoice: {
+        Row: Invoice;
+        Insert: Omit<Invoice, 'id' | 'created_at'>;
+        Update: Partial<Omit<Invoice, 'id' | 'created_at'>>;
+      };
       activity_event: {
         Row: ActivityEvent;
         Insert: Omit<ActivityEvent, 'id' | 'created_at'>;
@@ -260,4 +261,3 @@ export type Database = {
     };
   };
 };
-

@@ -31,10 +31,8 @@ export default function LeafletMap({
   const [Leaflet, setLeaflet] = useState<any>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Dynamic import for web only
   useEffect(() => {
     if (Platform.OS === 'web') {
-      // Ensure Leaflet CSS is present (without it tiles render "scattered")
       try {
         const doc = (globalThis as any).document as Document | undefined;
         if (doc && !doc.getElementById('leaflet-css')) {
@@ -45,7 +43,6 @@ export default function LeafletMap({
           doc.head.appendChild(link);
         }
       } catch {
-        // ignore
       }
 
       Promise.all([
@@ -90,7 +87,6 @@ export default function LeafletMap({
     }
   }, [showUserLocation]);
 
-  // Web version - loading map library
   if (!MapContainer || !TileLayer || !Leaflet) {
     return (
       <View style={[styles.container, { height }]}>
@@ -104,7 +100,6 @@ export default function LeafletMap({
     );
   }
 
-  // Web version - loading location
   if (locationLoading) {
     return (
       <View style={[styles.container, { height }]}>
@@ -118,7 +113,6 @@ export default function LeafletMap({
     );
   }
 
-  // Web version - location error
   if (locationError) {
     return (
       <View style={[styles.container, { height }]}>
@@ -131,9 +125,7 @@ export default function LeafletMap({
     );
   }
 
-  // Calculate map center - use first company with location, or user location, or default
   const getMapCenter = () => {
-    // Find first company with valid coordinates
     const companyWithLocation = companies.find(
       (c) => c.latitude !== null && c.longitude !== null
     );
@@ -154,7 +146,6 @@ export default function LeafletMap({
       };
     }
 
-    // Default: Damascus
     return {
       lat: 33.5138,
       lng: 36.2765,
@@ -167,12 +158,10 @@ export default function LeafletMap({
   const lng = mapCenter.lng;
   const zoom = mapCenter.zoom;
 
-  // Filter companies with valid coordinates
   const companiesWithLocation = companies.filter(
     (c) => c.latitude !== null && c.longitude !== null && c.latitude !== undefined && c.longitude !== undefined
   );
 
-  // Render map component
   const renderMapContent = (isFullscreenMode: boolean = false) => {
     return (
       <div style={{ width: '100%', height: '100%', borderRadius: isFullscreenMode ? '0px' : '20px', overflow: 'hidden', position: 'relative' }}>
@@ -188,7 +177,6 @@ export default function LeafletMap({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          {/* User location marker */}
           {location && Marker && Leaflet && (
             <Marker
               position={[location.coords.latitude, location.coords.longitude]}
@@ -205,7 +193,6 @@ export default function LeafletMap({
             </Marker>
           )}
 
-          {/* Company markers */}
           {companiesWithLocation.map((company) => {
             if (!company.latitude || !company.longitude || !Marker || !Leaflet) return null;
 
@@ -244,7 +231,6 @@ export default function LeafletMap({
           })}
         </MapContainer>
 
-        {/* Fullscreen button */}
         {showFullscreenButton && !isFullscreenMode && (
           <TouchableOpacity
             style={[styles.fullscreenButton, { backgroundColor: colors.primary }]}
@@ -260,14 +246,12 @@ export default function LeafletMap({
 
   return (
     <>
-      {/* Normal map view */}
       {!isFullscreen && (
         <View style={[styles.container, { height }]}>
           {renderMapContent(false)}
         </View>
       )}
 
-      {/* Fullscreen modal */}
       <Modal
         visible={isFullscreen}
         animationType="fade"
@@ -275,7 +259,6 @@ export default function LeafletMap({
         onRequestClose={() => setIsFullscreen(false)}
       >
         <View style={styles.fullscreenModal}>
-          {/* Close button */}
           <TouchableOpacity
             style={[styles.closeButton, { backgroundColor: colors.primary }]}
             onPress={() => setIsFullscreen(false)}
@@ -284,7 +267,6 @@ export default function LeafletMap({
             <Ionicons name="close" size={32} color="#ffffff" />
           </TouchableOpacity>
 
-          {/* Fullscreen map */}
           <View style={styles.fullscreenContainer}>
             {renderMapContent(true)}
           </View>
@@ -386,5 +368,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-
-

@@ -1,38 +1,15 @@
-export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
-  // #region agent log
-  const timeoutStart = Date.now();
+export function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  timeoutMsg: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  let isResolved = false;
-  
-  const timeoutPromise = new Promise<T>((_, reject) => {
-    timeoutId = setTimeout(() => {
-      if (!isResolved) {
-        isResolved = true;
-        // #region agent log
-        const timeoutElapsed = Date.now() - timeoutStart;
-        // #endregion
-        reject(new Error(message));
-      }
-    }, timeoutMs);
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(timeoutMsg)), ms);
   });
-  
-  try {
-    const result = await Promise.race([promise, timeoutPromise]);
-    isResolved = true;
-    if (timeoutId) clearTimeout(timeoutId);
-    // #region agent log
-    const successElapsed = Date.now() - timeoutStart;
-    // #endregion
-    return result;
-  } catch (error) {
-    isResolved = true;
-    if (timeoutId) clearTimeout(timeoutId);
-    // #region agent log
-    const errorElapsed = Date.now() - timeoutStart;
-    // #endregion
-    throw error;
-  }
-}
 
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}

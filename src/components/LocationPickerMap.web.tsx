@@ -24,10 +24,8 @@ export default function LocationPickerMap({
   const [Leaflet, setLeaflet] = useState<any>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Dynamic import for web only
   useEffect(() => {
     if (Platform.OS === 'web') {
-      // Ensure Leaflet CSS is present (without it tiles render "scattered")
       try {
         const doc = (globalThis as any).document as Document | undefined;
         if (doc && !doc.getElementById('leaflet-css')) {
@@ -38,7 +36,6 @@ export default function LocationPickerMap({
           doc.head.appendChild(link);
         }
       } catch {
-        // ignore
       }
 
       Promise.all([
@@ -55,14 +52,12 @@ export default function LocationPickerMap({
     }
   }, []);
 
-  // Default center (Damascus)
   const defaultLat = 33.5138;
   const defaultLng = 36.2765;
 
   const centerLat = latitude || defaultLat;
   const centerLng = longitude || defaultLng;
 
-  // Loading state
   if (!MapContainer || !TileLayer || !Leaflet) {
     return (
       <View style={[styles.container, { height }]}>
@@ -76,7 +71,6 @@ export default function LocationPickerMap({
     );
   }
 
-  // Component to handle map click using react-leaflet hook
   const MapClickHandler = () => {
     const useMapEvents = require('react-leaflet').useMapEvents;
     useMapEvents({
@@ -110,10 +104,8 @@ export default function LocationPickerMap({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {/* Click handler */}
         <MapClickHandler />
 
-        {/* Selected location marker */}
         {latitude && longitude && Marker && (
           <Marker
             position={[latitude, longitude]}
@@ -129,7 +121,6 @@ export default function LocationPickerMap({
         )}
       </MapContainer>
 
-      {/* Instructions overlay */}
       <div style={{
         position: 'absolute',
         bottom: 10,
@@ -266,5 +257,3 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 });
-
-

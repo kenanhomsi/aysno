@@ -18,10 +18,6 @@ type ConfirmDeleteOptions = {
   onAfterRestore?: () => void | Promise<void>;
 };
 
-/**
- * Shared helper to show a confirmation dialog, perform the delete, and provide an Undo action.
- * It uses the global Toast system for success/error + Undo.
- */
 export function useConfirmDeleteWithUndo() {
   const { t } = useTranslation();
   const { showError, showSuccess, showToast } = useToast();
@@ -96,4 +92,3 @@ export function useConfirmDeleteWithUndo() {
 
   return { confirmDeleteWithUndo };
 }
-

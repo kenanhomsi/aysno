@@ -1,9 +1,5 @@
 import React from 'react';
 
-/**
- * Debounce utility function
- * Delays execution of a function until after a specified delay
- */
 export function debounce<T extends (...args: any[]) => any>(
   func: T,
   wait: number
@@ -23,10 +19,6 @@ export function debounce<T extends (...args: any[]) => any>(
   };
 }
 
-/**
- * Debounce hook for React components
- * Returns a debounced version of the callback
- */
 export function useDebounce<T extends (...args: any[]) => any>(
   callback: T,
   delay: number

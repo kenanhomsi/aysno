@@ -1,23 +1,11 @@
-// ==========================================
-// DESIGN SYSTEM - Shared styles and constants
-// ==========================================
-
 import { Platform, StyleSheet, ViewStyle, TextStyle } from 'react-native';
 
-// ==========================================
-// COLOR PALETTE
-// ==========================================
 export const ACCENT = {
-  // Primary
   teal: '#14b8a6',
   tealDark: '#0d9488',
   tealLight: '#5eead4',
-  
-  // Secondary
   violet: '#8b5cf6',
   violetDark: '#7c3aed',
-  
-  // Semantic
   emerald: '#10b981',
   emeraldDark: '#059669',
   sky: '#0ea5e9',
@@ -28,8 +16,6 @@ export const ACCENT = {
   roseDark: '#e11d48',
   slate: '#64748b',
   slateDark: '#475569',
-  
-  // Gradients
   gradientTeal: ['#14b8a6', '#0d9488'] as const,
   gradientViolet: ['#8b5cf6', '#7c3aed'] as const,
   gradientEmerald: ['#10b981', '#059669'] as const,
@@ -39,9 +25,6 @@ export const ACCENT = {
   gradientSlate: ['#64748b', '#475569'] as const,
 };
 
-// ==========================================
-// SCREEN ICON CONFIGS
-// ==========================================
 export const SCREEN_ICONS = {
   companies: { icon: 'business', gradient: ACCENT.gradientTeal },
   contacts: { icon: 'people', gradient: ACCENT.gradientViolet },
@@ -57,11 +40,7 @@ export const SCREEN_ICONS = {
   notifications: { icon: 'notifications', gradient: ACCENT.gradientAmber },
 } as const;
 
-// ==========================================
-// SHARED STYLES
-// ==========================================
 export const sharedStyles = StyleSheet.create({
-  // ========== HEADER ==========
   header: {
     marginBottom: 10,
   },
@@ -122,8 +101,6 @@ export const sharedStyles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
   } as TextStyle,
-
-  // ========== FILTER BUTTON ==========
   filterButton: {
     width: 40,
     height: 40,
@@ -149,8 +126,6 @@ export const sharedStyles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '700',
   } as TextStyle,
-
-  // ========== ADD BUTTON ==========
   addButton: {
     borderRadius: 12,
     overflow: 'hidden',
@@ -187,8 +162,6 @@ export const sharedStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   } as TextStyle,
-
-  // ========== LIST ==========
   listContent: {
     paddingBottom: 24,
     gap: 10,
@@ -197,8 +170,6 @@ export const sharedStyles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
   } as ViewStyle,
-
-  // ========== CARDS ==========
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -227,8 +198,6 @@ export const sharedStyles = StyleSheet.create({
     marginRight: 12,
     marginLeft: 4,
   } as ViewStyle,
-
-  // ========== MOBILE CARD ==========
   mobileCard: {
     flexDirection: 'column',
     padding: 0,
@@ -315,8 +284,6 @@ export const sharedStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   } as TextStyle,
-
-  // ========== TYPOGRAPHY ==========
   name: {
     fontSize: 15,
     fontWeight: '700',
@@ -335,8 +302,6 @@ export const sharedStyles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.5,
   } as TextStyle,
-
-  // ========== STATUS BADGE ==========
   statusBadgeWrapper: {
     alignSelf: 'flex-start',
   } as ViewStyle,
@@ -363,8 +328,6 @@ export const sharedStyles = StyleSheet.create({
   statusBadgeTextSmall: {
     fontSize: 9,
   } as TextStyle,
-
-  // ========== EMPTY STATE ==========
   emptyContainer: {
     flex: 1,
     paddingHorizontal: 20,
@@ -478,8 +441,6 @@ export const sharedStyles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
   } as TextStyle,
-
-  // ========== SKELETON ==========
   skeletonContainer: {
     paddingHorizontal: 20,
     gap: 12,
@@ -512,14 +473,10 @@ export const sharedStyles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
   } as ViewStyle,
-
-  // ========== FOOTER ==========
   footerLoader: {
     paddingVertical: 16,
     alignItems: 'center',
   } as ViewStyle,
-
-  // ========== TABLE HEADER (Desktop) ==========
   tableHeader: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -533,8 +490,6 @@ export const sharedStyles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   } as TextStyle,
-
-  // ========== MODAL ==========
   modalBackdrop: {
     flex: 1,
     justifyContent: 'center',
@@ -610,8 +565,6 @@ export const sharedStyles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   } as TextStyle,
-
-  // ========== PICKER ==========
   pickerBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -656,9 +609,6 @@ export const sharedStyles = StyleSheet.create({
   } as TextStyle,
 });
 
-// ==========================================
-// HELPER FUNCTIONS
-// ==========================================
 export const getInitial = (name: string): string => {
   return (name?.charAt(0) || '?').toUpperCase();
 };

@@ -26,7 +26,6 @@ export default function DeleteConfirmDialog({
 }: DeleteConfirmDialogProps) {
   const { colors } = useTheme();
 
-  // Mount the modal only when visible so it always renders above any already-open modals.
   if (!visible) return null;
 
   return (

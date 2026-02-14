@@ -20,17 +20,14 @@ export default function ActivityFeedScreen() {
     refetch,
   } = useActivityEventsQuery();
 
-  // Flatten pages from infinite query
   const events = eventsData?.pages.flatMap(page => page.data) ?? [];
 
-  // Set up realtime subscription for activity events
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     const channel = supabase
       .channel('activity_event_feed')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_event' }, () => {
-        // Invalidate activity events query to refetch
-        queryClient.invalidateQueries({ queryKey: queryKeys.activityEvents.all });
+        queryClient.invalidateQueries({ queryKey: queryKeys.activityEvents.lists() });
       })
       .subscribe();
     return () => {
@@ -97,6 +94,3 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
-
-
-

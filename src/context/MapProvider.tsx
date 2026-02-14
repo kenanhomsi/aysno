@@ -1,8 +1,6 @@
 import React, { createContext, useContext, ReactNode } from 'react';
 
 interface MapContextType {
-  // Deprecated: Native maps now use OSM via WebView (Leaflet).
-  // This context remains only to avoid breaking old imports if any.
   MapView: null;
   Marker: null;
   UrlTile: null;

@@ -30,7 +30,6 @@ export default function Toast({
 
   useEffect(() => {
     if (visible) {
-      // Show animation
       Animated.parallel([
         Animated.spring(slideAnim, {
           toValue: 0,
@@ -45,7 +44,6 @@ export default function Toast({
         }),
       ]).start();
 
-      // Auto hide after duration
       const timer = setTimeout(() => {
         hideToast();
       }, duration);
@@ -193,13 +191,3 @@ const styles = StyleSheet.create({
     padding: 4,
   },
 });
-
-
-
-
-
-
-
-
-
-

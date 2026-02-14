@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, RefreshControl, Platform, Animated, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, RefreshControl, Platform, Animated } from 'react-native';
 import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,9 +9,6 @@ import FadeInUp from '../../components/FadeInUp';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../state/ThemeContext';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
-// Accent colors for a unique look
 const ACCENT = {
   teal: '#14b8a6',
   tealLight: '#5eead4',
@@ -23,6 +20,23 @@ const ACCENT = {
   sky: '#0ea5e9',
 };
 
+export type StatusConfig = { gradient: [string, string]; text: string; icon: string; label: string; glow: string };
+const STATUS_CONFIG: Record<string, StatusConfig> = {
+  approved: { gradient: ['#10b981', '#059669'], text: '#ffffff', icon: 'checkmark-circle', label: 'Approved', glow: 'rgba(16, 185, 129, 0.4)' },
+  accepted: { gradient: ['#10b981', '#059669'], text: '#ffffff', icon: 'checkmark-circle', label: 'Approved', glow: 'rgba(16, 185, 129, 0.4)' },
+  sent: { gradient: ['#0ea5e9', '#0284c7'], text: '#ffffff', icon: 'paper-plane', label: 'Sent', glow: 'rgba(14, 165, 233, 0.4)' },
+  pending_approval: { gradient: ['#8b5cf6', '#7c3aed'], text: '#ffffff', icon: 'hourglass', label: 'Pending', glow: 'rgba(139, 92, 246, 0.4)' },
+  proposal: { gradient: ['#8b5cf6', '#7c3aed'], text: '#ffffff', icon: 'hourglass', label: 'Pending', glow: 'rgba(139, 92, 246, 0.4)' },
+  changes_requested: { gradient: ['#f59e0b', '#d97706'], text: '#ffffff', icon: 'alert-circle', label: 'Changes', glow: 'rgba(245, 158, 11, 0.4)' },
+  rejected: { gradient: ['#f43f5e', '#e11d48'], text: '#ffffff', icon: 'close-circle', label: 'Rejected', glow: 'rgba(244, 63, 94, 0.4)' },
+  won: { gradient: ['#10b981', '#059669'], text: '#ffffff', icon: 'trophy', label: 'Won', glow: 'rgba(16, 185, 129, 0.4)' },
+  lost: { gradient: ['#f43f5e', '#e11d48'], text: '#ffffff', icon: 'close-circle', label: 'Lost', glow: 'rgba(244, 63, 94, 0.4)' },
+  draft: { gradient: ['#64748b', '#475569'], text: '#ffffff', icon: 'document-text', label: 'Draft', glow: 'rgba(100, 116, 139, 0.3)' },
+};
+function getStatusConfig(status: string): StatusConfig {
+  return STATUS_CONFIG[status] || STATUS_CONFIG.draft;
+}
+
 import { useAuth } from '../../hooks/useAuth';
 import { Quote, QuoteItem, Company, Contact, Product, ProductCategory } from '../../types/database';
 import { useConfirmDeleteWithUndo } from '../../hooks/useConfirmDeleteWithUndo';
@@ -31,15 +45,17 @@ import { useDeleteConfirm } from '../../context/DeleteConfirmContext';
 import { useToast } from '../../context/ToastContext';
 import TableFilter, { TableFilterState } from '../../components/TableFilter';
 import FilterModal from '../../components/FilterModal';
+import { PickerModal, type PickerOption } from '../../components/PickerModal';
 import { formatDateDisplay } from '../../utils/dateHelpers';
+import { getErrorMessage } from '../../utils/api/errorHandling';
 import { useResponsive } from '../../utils/responsive';
-import { changeLanguage } from 'i18next';
 import { useCompaniesQuery } from '../../queries/companies/queries';
 import { useProductsQuery, useProductCategoriesQuery } from '../../queries/products/queries';
 import { useContactsQuery } from '../../queries/contacts/queries';
 import { useQuotesQuery, useQuoteItemsQuery } from '../../queries/quotes/queries';
 import { useCreateQuote, useUpdateQuote, useDeleteQuote } from '../../queries/quotes/mutations';
 import { useCreateQuoteItem, useDeleteQuoteItem } from '../../queries/quotes/mutations';
+import { styles } from './styles';
 
 export default function QuotesScreen() {
   const [filters, setFilters] = useState<TableFilterState>({
@@ -48,7 +64,6 @@ export default function QuotesScreen() {
     toDate: '',
   });
 
-  // Use v2 hooks
   const {
     data: quotesData,
     isLoading: loading,
@@ -58,7 +73,6 @@ export default function QuotesScreen() {
     refetch
   } = useQuotesQuery(filters);
 
-  // Flatten pages from infinite query
   const quotes = quotesData?.pages.flatMap(page => page.data) ?? [];
   const totalCount = quotesData?.pages[0]?.count ?? null;
 
@@ -79,7 +93,6 @@ export default function QuotesScreen() {
   const { showDeleteConfirm } = useDeleteConfirm();
   const { showError } = useToast();
 
-  // Use v2 mutation hooks
   const createQuoteMutation = useCreateQuote();
   const updateQuoteMutation = useUpdateQuote();
   const deleteQuoteMutation = useDeleteQuote();
@@ -87,8 +100,6 @@ export default function QuotesScreen() {
   const isCreating = createQuoteMutation.isPending;
   const isUpdating = updateQuoteMutation.isPending;
   const isDeleting = deleteQuoteMutation.isPending;
-
-  // React Query handles refetching automatically, no need for useFocusEffect
 
   const [modalVisible, setModalVisible] = useState(false);
   const [itemsModalVisible, setItemsModalVisible] = useState(false);
@@ -100,10 +111,8 @@ export default function QuotesScreen() {
   const [currencyPickerVisible, setCurrencyPickerVisible] = useState(false);
   const [statusPickerVisible, setStatusPickerVisible] = useState(false);
 
-  // Use v2 hook for quote items
   const { data: quoteItems = [], isLoading: loadingItems } = useQuoteItemsQuery(editingId, !!editingId);
 
-  // Use v2 quote item mutations
   const createQuoteItemMutation = useCreateQuoteItem();
   const deleteQuoteItemMutation = useDeleteQuoteItem();
 
@@ -127,6 +136,7 @@ export default function QuotesScreen() {
     expiry_date: '',
     currency: 'SAR',
     lost_reason: '',
+    note: '',
   });
 
   const { t } = useTranslation();
@@ -135,195 +145,72 @@ export default function QuotesScreen() {
 
   const todayYmd = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-  // Check if current user can approve quotes
   const canApproveQuotes = useMemo(() => {
     if (!appUser) return false;
     return appUser.role === 'admin' || appUser.role === 'super-admin' || appUser.can_approve_quotes;
   }, [appUser]);
 
-  const formatQuoteAmount = (amount: number | string, currency?: string) => {
+  const companyById = useMemo(() => new Map(companies.map((c: Company) => [c.id, c])), [companies]);
+  const contactById = useMemo(() => new Map(contacts.map((c: Contact) => [c.id, c])), [contacts]);
+  const productById = useMemo(() => new Map(products.map((p: Product) => [p.id, p])), [products]);
+
+  const editingQuote = useMemo(
+    () => (editingId ? quotes.find((q: Quote) => q.id === editingId) ?? null : null),
+    [quotes, editingId]
+  );
+
+  const [currentQuote, setCurrentQuote] = useState<Quote | null>(null);
+  const [approvalComment, setApprovalComment] = useState('');
+  const [showApprovalModal, setShowApprovalModal] = useState<'approve' | 'reject' | 'request_changes' | null>(null);
+
+  const isQuoteLocked =
+    !canApproveQuotes && !!currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected');
+  const isItemsLocked =
+    !canApproveQuotes && !!editingQuote && (editingQuote.status === 'approved' || editingQuote.status === 'rejected');
+
+  const formatQuoteAmount = useCallback((amount: number | string, currency?: string) => {
     const prefix =
       currency === 'SAR' || !currency
         ? 'SAR '
         : currency === 'USD'
           ? '$'
           : `${currency} `;
-
     return `${prefix}${Number(amount || 0).toLocaleString()}`;
-  };
+  }, []);
 
-  // Status configuration with unique gradient colors
-  const getStatusConfig = (status: string) => {
-    const configs: Record<string, { gradient: [string, string]; text: string; icon: string; label: string; glow: string }> = {
-      approved: { gradient: ['#10b981', '#059669'], text: '#ffffff', icon: 'checkmark-circle', label: 'Approved', glow: 'rgba(16, 185, 129, 0.4)' },
-      accepted: { gradient: ['#10b981', '#059669'], text: '#ffffff', icon: 'checkmark-circle', label: 'Approved', glow: 'rgba(16, 185, 129, 0.4)' },
-      sent: { gradient: ['#0ea5e9', '#0284c7'], text: '#ffffff', icon: 'paper-plane', label: 'Sent', glow: 'rgba(14, 165, 233, 0.4)' },
-      pending_approval: { gradient: ['#8b5cf6', '#7c3aed'], text: '#ffffff', icon: 'hourglass', label: 'Pending', glow: 'rgba(139, 92, 246, 0.4)' },
-      proposal: { gradient: ['#8b5cf6', '#7c3aed'], text: '#ffffff', icon: 'hourglass', label: 'Pending', glow: 'rgba(139, 92, 246, 0.4)' },
-      changes_requested: { gradient: ['#f59e0b', '#d97706'], text: '#ffffff', icon: 'alert-circle', label: 'Changes', glow: 'rgba(245, 158, 11, 0.4)' },
-      rejected: { gradient: ['#f43f5e', '#e11d48'], text: '#ffffff', icon: 'close-circle', label: 'Rejected', glow: 'rgba(244, 63, 94, 0.4)' },
-      lost: { gradient: ['#f43f5e', '#e11d48'], text: '#ffffff', icon: 'close-circle', label: 'Rejected', glow: 'rgba(244, 63, 94, 0.4)' },
-      draft: { gradient: ['#64748b', '#475569'], text: '#ffffff', icon: 'document-text', label: 'Draft', glow: 'rgba(100, 116, 139, 0.3)' },
-    };
-    return configs[status] || configs.draft;
-  };
+  const getCompanyName = useCallback((companyId: string) => companyById.get(companyId)?.name ?? '', [companyById]);
 
-  // Animated status badge with gradient
-  const StatusBadge = ({ status, size = 'normal' }: { status: string; size?: 'small' | 'normal' }) => {
-    const config = getStatusConfig(status);
-    const isSmall = size === 'small';
-    return (
-      <View style={[styles.statusBadgeWrapper, isSmall && styles.statusBadgeSmall]}>
-        <LinearGradient
-          colors={config.gradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.statusBadgeGradient, isSmall && styles.statusBadgeGradientSmall]}
-        >
-          <Ionicons name={config.icon as any} size={isSmall ? 10 : 12} color={config.text} />
-          <Text style={[styles.statusBadgeText, isSmall && styles.statusBadgeTextSmall, { color: config.text }]}>
-            {config.label}
-          </Text>
-        </LinearGradient>
-      </View>
-    );
-  };
-
-  // Stats summary component
-  const QuoteStats = () => {
-    const stats = useMemo(() => {
-      const approved = quotes.filter((q: Quote) => q.status === 'approved' || q.status === 'accepted').length;
-      const pending = quotes.filter((q: Quote) => q.status === 'pending_approval' || q.status === 'proposal').length;
-      const total = quotes.reduce((sum: number, q: Quote) => sum + (q.total_amount || 0), 0);
-      return { approved, pending, total };
-    }, [quotes]);
-
-    if (quotes.length === 0) return null;
-
-    return (
-      <View style={styles.statsContainer}>
-        <LinearGradient
-          colors={[`${ACCENT.teal}15`, `${ACCENT.violet}10`]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.statsGradient, { borderColor: `${ACCENT.teal}30` }]}
-        >
-          <View style={styles.statItem}>
-            <View style={[styles.statIconBg, { backgroundColor: `${ACCENT.emerald}20` }]}>
-              <Ionicons name="checkmark-done" size={16} color={ACCENT.emerald} />
-            </View>
-            <View>
-              <Text style={[styles.statValue, { color: colors.textPrimary }]}>{stats.approved}</Text>
-              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Approved</Text>
-            </View>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <View style={[styles.statIconBg, { backgroundColor: `${ACCENT.violet}20` }]}>
-              <Ionicons name="hourglass-outline" size={16} color={ACCENT.violet} />
-            </View>
-            <View>
-              <Text style={[styles.statValue, { color: colors.textPrimary }]}>{stats.pending}</Text>
-              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Pending</Text>
-            </View>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <View style={[styles.statIconBg, { backgroundColor: `${ACCENT.teal}20` }]}>
-              <Ionicons name="wallet-outline" size={16} color={ACCENT.teal} />
-            </View>
-            <View>
-              <Text style={[styles.statValue, { color: colors.textPrimary }]}>{formatQuoteAmount(stats.total, 'SAR')}</Text>
-              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Total Value</Text>
-            </View>
-          </View>
-        </LinearGradient>
-      </View>
-    );
-  };
-
-  // Skeleton loader for cards
-  const SkeletonCard = () => {
-    const pulseAnim = useRef(new Animated.Value(0.3)).current;
-
-    useEffect(() => {
-      const pulse = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 0.3, duration: 800, useNativeDriver: true }),
-        ])
-      );
-      pulse.start();
-      return () => pulse.stop();
-    }, []);
-
-    return (
-      <View style={[styles.skeletonCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-        <View style={styles.skeletonHeader}>
-          <Animated.View style={[styles.skeletonAvatar, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
-          <View style={styles.skeletonTextContainer}>
-            <Animated.View style={[styles.skeletonTextLong, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
-            <Animated.View style={[styles.skeletonTextShort, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
-          </View>
-        </View>
-        <View style={styles.skeletonFooter}>
-          <Animated.View style={[styles.skeletonBadge, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
-          <Animated.View style={[styles.skeletonAmount, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
-        </View>
-      </View>
-    );
-  };
-
-  const getCompanyName = (companyId: string) => {
-    const company = companies.find((c: Company) => c.id === companyId);
-    return company?.name || '';
-  };
-
-  const getSelectedCompanyName = () => {
-    if (!form.company_id) return '';
-    return getCompanyName(form.company_id);
-  };
+  const getSelectedCompanyName = () => (form.company_id ? getCompanyName(form.company_id) : '');
 
   const handleSelectCompany = (companyId: string) => {
-    // Reset contact when company changes
     setForm((f) => ({ ...f, company_id: companyId, contact_id: '' }));
     setCompanyPickerVisible(false);
   };
 
-  const getContactName = (contactId: string | null) => {
-    if (!contactId) return t('common.none') || 'No contact';
-    const contact = contacts.find((c: Contact) => c.id === contactId);
-    if (!contact) return t('common.none') || 'No contact';
-    return `${contact.first_name} ${contact.last_name || ''}`.trim() || contact.email || t('common.none') || 'No contact';
-  };
+  const getContactName = useCallback(
+    (contactId: string | null) => {
+      if (!contactId) return t('common.none') || 'No contact';
+      const contact = contactById.get(contactId);
+      if (!contact) return t('common.none') || 'No contact';
+      return `${contact.first_name} ${contact.last_name || ''}`.trim() || contact.email || t('common.none') || 'No contact';
+    },
+    [contactById, t]
+  );
 
-  const getFilteredContacts = () => {
-    if (!form.company_id) return [];
-    return contacts.filter((c: Contact) => c.company_id === form.company_id);
-  };
+  const getFilteredContacts = () =>
+    form.company_id ? contacts.filter((c: Contact) => c.company_id === form.company_id) : [];
 
-  const getContact = (contactId: string | null) => {
-    if (!contactId) return null;
-    return contacts.find((c: Contact) => c.id === contactId) || null;
-  };
+  const getContact = useCallback((contactId: string | null) => (contactId ? contactById.get(contactId) ?? null : null), [contactById]);
 
-  const getProductName = (productId: string | null) => {
-    if (!productId) return '';
-    const product = products.find((p: Product) => p.id === productId);
-    return product?.name || '';
-  };
+  const getProductName = useCallback((productId: string | null) => (productId ? productById.get(productId)?.name ?? '' : ''), [productById]);
 
-  const getSelectedProductName = () => {
-    if (!itemForm.product_id) return '';
-    return getProductName(itemForm.product_id);
-  };
+  const getSelectedProductName = () => (itemForm.product_id ? getProductName(itemForm.product_id) : '');
 
   const handleSelectProduct = (productId: string) => {
-    const selected = products.find((p: Product) => p.id === productId) || null;
+    const selected = productById.get(productId) ?? null;
     setItemForm((f) => ({
       ...f,
       product_id: productId,
-      // Only auto-fill if user hasn't entered values yet
       description: f.description?.trim() ? f.description : (selected?.name || ''),
       unit_price:
         f.unit_price?.toString().trim()
@@ -337,7 +224,6 @@ export default function QuotesScreen() {
 
   const recalculateQuoteTotal = async (quoteId: string) => {
     try {
-      // Get current items from cache or fetch
       const { fetchQuoteItems } = await import('../../services/quotes');
       const items = await fetchQuoteItems(quoteId);
       const total = items.reduce((sum, item) => sum + item.line_total, 0);
@@ -348,7 +234,6 @@ export default function QuotesScreen() {
   };
 
   const openItemsModal = (quote: Quote) => {
-    // Prevent regular users from editing items of approved or rejected quotes
     if (!canApproveQuotes && (quote.status === 'approved' || quote.status === 'rejected')) {
       Alert.alert(
         t('common.error') || 'Error',
@@ -364,9 +249,7 @@ export default function QuotesScreen() {
   const handleSaveItem = async () => {
     if (!editingId) return;
 
-    // Prevent regular users from adding items to approved or rejected quotes
-    const quote = quotes.find((q: Quote) => q.id === editingId);
-    if (quote && !canApproveQuotes && (quote.status === 'approved' || quote.status === 'rejected')) {
+    if (isItemsLocked) {
       Alert.alert(
         t('common.error') || 'Error',
         t('quotes.cannotEditApprovedOrRejected') || 'You cannot edit quotes that are approved or rejected'
@@ -382,7 +265,14 @@ export default function QuotesScreen() {
       return;
     }
 
-    // Check for duplicate product if a product is selected
+    if (!itemForm.product_id && !itemForm.description?.trim()) {
+      Alert.alert(
+        t('common.error') || 'Error',
+        t('quotes.itemDescriptionOrProductRequired') || 'Please select a product or enter a description for this item.'
+      );
+      return;
+    }
+
     if (itemForm.product_id) {
       const existingItem = quoteItems.find((item: QuoteItem) => item.product_id === itemForm.product_id);
       if (existingItem) {
@@ -413,15 +303,19 @@ export default function QuotesScreen() {
       setItemForm({ product_id: '', description: '', quantity: '1', unit_price: '', discount_percent: '0' });
       await recalculateQuoteTotal(editingId);
     } catch (error: any) {
-      Alert.alert(t('common.error') || 'Error', error.message || 'An error occurred');
+      const msg = getErrorMessage(error);
+      const isRls = /row-level security|violates row-level security policy/i.test(msg);
+      Alert.alert(
+        t('common.error') || 'Error',
+        isRls
+          ? (t('quotes.itemPermissionError') || 'You don’t have permission to add or edit items on this quote. If this persists, ask an admin to check quote permissions.')
+          : msg
+      );
     }
   };
 
   const handleDeleteItem = (item: QuoteItem) => {
-    console.log('handleDeleteItem called', { itemId: item.id, editingId });
-
     if (!editingId) {
-      console.log('editingId is missing, showing alert');
       Alert.alert(
         t('common.error') || 'Error',
         'Unable to delete item: No quote ID found'
@@ -429,9 +323,7 @@ export default function QuotesScreen() {
       return;
     }
 
-    // Prevent regular users from deleting items from approved or rejected quotes
-    const quote = quotes.find((q: Quote) => q.id === editingId);
-    if (quote && !canApproveQuotes && (quote.status === 'approved' || quote.status === 'rejected')) {
+    if (isItemsLocked) {
       Alert.alert(
         t('common.error') || 'Error',
         t('quotes.cannotEditApprovedOrRejected') || 'You cannot edit quotes that are approved or rejected'
@@ -439,8 +331,7 @@ export default function QuotesScreen() {
       return;
     }
 
-    const quoteIdForCallbacks = editingId; // Capture the current editingId
-    console.log('Calling confirmDeleteWithUndo');
+    const quoteIdForCallbacks = editingId;
 
     confirmDeleteWithUndo({
       confirmTitle: t('common.delete') || 'Delete',
@@ -451,12 +342,10 @@ export default function QuotesScreen() {
       successMessage: t('quotes.itemDeleted') || 'Item deleted',
       undoSuccessMessage: t('quotes.itemRestored') || 'Item restored',
       deleteAction: async () => {
-        console.log('Executing deleteAction for item:', item.id);
         await deleteQuoteItemMutation.mutateAsync({ id: item.id, quoteId: quoteIdForCallbacks });
         return { error: null };
       },
       onAfterDelete: async () => {
-        console.log('onAfterDelete: Recalculating total for quote:', quoteIdForCallbacks);
         await recalculateQuoteTotal(quoteIdForCallbacks);
       },
       restoreAction: async () => {
@@ -479,157 +368,147 @@ export default function QuotesScreen() {
 
   const openAdd = () => {
     setEditingId(null);
-    // All users start with draft status
-    setForm({ company_id: '', contact_id: '', total_amount: '', status: 'draft', quote_date: todayYmd, expiry_date: '', currency: 'SAR', lost_reason: '' });
+    setForm({ company_id: '', contact_id: '', total_amount: '', status: 'draft', quote_date: todayYmd, expiry_date: '', currency: 'SAR', lost_reason: '', note: '' });
     setModalVisible(true);
   };
 
-  const [currentQuote, setCurrentQuote] = useState<Quote | null>(null);
-  const [approvalComment, setApprovalComment] = useState('');
-  const [showApprovalModal, setShowApprovalModal] = useState<'approve' | 'reject' | 'request_changes' | null>(null);
-
-  const openEdit = (quote: Quote) => {
-    // Prevent regular users from editing approved or rejected quotes
-    if (!canApproveQuotes && (quote.status === 'approved' || quote.status === 'rejected')) {
-      Alert.alert(
-        t('common.error') || 'Error',
-        t('quotes.cannotEditApprovedOrRejected') || 'You cannot edit quotes that are approved or rejected'
-      );
-      return;
-    }
-
-    setEditingId(quote.id);
-    setCurrentQuote(quote);
-    setForm({
-      company_id: quote.company_id || '',
-      contact_id: quote.contact_id || '',
-      total_amount: quote.total_amount?.toString() || '',
-      status: quote.status || 'draft',
-      quote_date: quote.quote_date || '',
-      expiry_date: quote.expiry_date || '',
-      currency: quote.currency || 'SAR',
-      lost_reason: quote.lost_reason || '',
-    });
-    setApprovalComment('');
-    setShowApprovalModal(null);
-    setModalVisible(true);
-  };
-
-  const handleExportPdf = async (quote: Quote) => {
-    setExportingId(quote.id);
-    try {
-      const { fetchQuoteItems } = await import('../../services/quotes');
-      const items = (await fetchQuoteItems(quote.id)).map((it) => ({
-        ...it,
-        description: getProductName(it.product_id) || it.description,
-      }));
-
-      // Build watermark text if quote is not approved
-      let watermarkText: string | undefined;
-      if (quote.status !== 'approved') {
-        // Fetch creator name
-        let creatorName = 'Unknown';
-        if (quote.created_by) {
-          try {
-            const { supabase } = await import('../../utils/supabase');
-            const { data: creator } = await supabase
-              .from('app_user')
-              .select('full_name')
-              .eq('id', quote.created_by)
-              .single();
-            if (creator?.full_name) {
-              creatorName = creator.full_name;
-            }
-          } catch (err) {
-            console.warn('Failed to fetch creator name:', err);
-          }
-        }
-
-        // Get exporter name (current user)
-        const exporterName = appUser?.full_name || user?.email || 'Unknown';
-
-        watermarkText = `Created by: ${creatorName} — Exported by: ${exporterName}`;
-      }
-
-      const pdfParams = {
-        quote,
-        company: companies.find((c) => c.id === quote.company_id) || null,
-        contact: getContact(quote.contact_id),
-        items,
-      };
-
-      // Web: open a dedicated preview tab (so it's not the app UI), then user can Print/Save as PDF
-      if (Platform.OS === 'web') {
-        const { html, fileName } = buildQuotePdfHtml(pdfParams, {
-          webPreview: true,
-          watermarkText,
-        });
-        const w = typeof window !== 'undefined' ? window.open('', '_blank') : null;
-        if (!w) {
-          Alert.alert(
-            t('common.error') || 'Error',
-            t('quotes.popupBlocked') || 'Popup blocked. Please allow popups and try again.'
-          );
-          return;
-        }
-        w.document.open();
-        w.document.write(html);
-        w.document.close();
-        w.focus();
+  const openEdit = useCallback(
+    (quote: Quote) => {
+      if (!canApproveQuotes && quote.status === 'rejected') {
+        Alert.alert(
+          t('common.error') || 'Error',
+          t('quotes.cannotEditApprovedOrRejected') || 'You cannot edit quotes that are rejected'
+        );
         return;
       }
+      setEditingId(quote.id);
+      setCurrentQuote(quote);
+      setForm({
+        company_id: quote.company_id || '',
+        contact_id: quote.contact_id || '',
+        total_amount: quote.total_amount?.toString() || '',
+        status: quote.status || 'draft',
+        quote_date: quote.quote_date || '',
+        expiry_date: quote.expiry_date || '',
+        currency: quote.currency || 'SAR',
+        lost_reason: quote.lost_reason || '',
+        note: quote.note || '',
+      });
+      setApprovalComment('');
+      setShowApprovalModal(null);
+      setModalVisible(true);
+    },
+    [canApproveQuotes, t]
+  );
 
+  const handleExportPdf = useCallback(
+    async (quote: Quote) => {
+      setExportingId(quote.id);
+      try {
+        const { fetchQuoteItems } = await import('../../services/quotes');
+        const items = (await fetchQuoteItems(quote.id)).map((it) => ({
+          ...it,
+          description: getProductName(it.product_id) || it.description,
+        }));
 
-      const { uri, fileName } = await generateQuotePdf(pdfParams, { watermarkText });
+        let watermarkText: string | undefined;
+        if (quote.status !== 'approved') {
+          let creatorName = 'Unknown';
+          if (quote.created_by) {
+            try {
+              const { supabase } = await import('../../utils/supabase');
+              const { data: creator } = await supabase
+                .from('app_user')
+                .select('full_name')
+                .eq('id', quote.created_by)
+                .single();
+              if (creator?.full_name) {
+                creatorName = creator.full_name;
+              }
+            } catch (err) {
+              console.warn('Failed to fetch creator name:', err);
+            }
+          }
+          const exporterName = appUser?.full_name || user?.email || 'Unknown';
+          watermarkText = `Created by: ${creatorName} — Exported by: ${exporterName}`;
+        }
 
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'application/pdf',
-          UTI: 'com.adobe.pdf',
-          dialogTitle: fileName,
-        });
-      } else {
-        Alert.alert(
-          t('common.success') || 'Success',
-          `${t('quotes.pdfReady') || 'PDF created'}: ${uri}`
-        );
-      }
+        const pdfParams = {
+          quote,
+          company: companies.find((c) => c.id === quote.company_id) || null,
+          contact: getContact(quote.contact_id),
+          items,
+        };
 
-    } catch (error: any) {
+        if (Platform.OS === 'web') {
+          const { html } = buildQuotePdfHtml(pdfParams, {
+            webPreview: true,
+            watermarkText,
+          });
+          const w = typeof window !== 'undefined' ? window.open('', '_blank') : null;
+          if (!w) {
+            Alert.alert(
+              t('common.error') || 'Error',
+              t('quotes.popupBlocked') || 'Popup blocked. Please allow popups and try again.'
+            );
+            return;
+          }
+          w.document.open();
+          w.document.write(html);
+          w.document.close();
+          w.focus();
+          return;
+        }
 
-      Alert.alert(
-        t('common.error') || 'Error',
-        error.message || t('quotes.pdfExportFailed') || 'Failed to export quote PDF'
-      );
-    } finally {
-
-      setExportingId(null);
-
-    }
-  };
-
-  const handleDeleteQuote = (quote: Quote) => {
-    showDeleteConfirm({
-      title: t('common.delete') || 'Delete Quote',
-      message: t('quotes.deleteConfirm') || `Are you sure you want to delete this quote for ${getCompanyName(quote.company_id)}?`,
-      confirmLabel: t('common.delete') || 'Delete',
-      cancelLabel: t('common.cancel') || 'Cancel',
-      onConfirm: async () => {
-        try {
-          await deleteQuoteMutation.mutateAsync(quote.id);
-        } catch (error: any) {
+        const { uri, fileName } = await generateQuotePdf(pdfParams, { watermarkText });
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(uri, {
+            mimeType: 'application/pdf',
+            UTI: 'com.adobe.pdf',
+            dialogTitle: fileName,
+          });
+        } else {
           Alert.alert(
-            t('common.error') || 'Error',
-            error.message || t('quotes.deleteFailed') || 'Failed to delete quote'
+            t('common.success') || 'Success',
+            `${t('quotes.pdfReady') || 'PDF created'}: ${uri}`
           );
         }
-      },
-    });
-  };
+      } catch (error: any) {
+        Alert.alert(
+          t('common.error') || 'Error',
+          error.message || t('quotes.pdfExportFailed') || 'Failed to export quote PDF'
+        );
+      } finally {
+        setExportingId(null);
+      }
+    },
+    [companies, appUser, user, t, getProductName, getContact]
+  );
+
+  const handleDeleteQuote = useCallback(
+    (quote: Quote) => {
+      showDeleteConfirm({
+        title: t('common.delete') || 'Delete Quote',
+        message: t('quotes.deleteConfirm') || `Are you sure you want to delete this quote for ${getCompanyName(quote.company_id)}?`,
+        confirmLabel: t('common.delete') || 'Delete',
+        cancelLabel: t('common.cancel') || 'Cancel',
+        onConfirm: async () => {
+          try {
+            await deleteQuoteMutation.mutateAsync(quote.id);
+          } catch (error: any) {
+            Alert.alert(
+              t('common.error') || 'Error',
+              error.message || t('quotes.deleteFailed') || 'Failed to delete quote'
+            );
+          }
+        },
+      });
+    },
+    [showDeleteConfirm, t, getCompanyName, deleteQuoteMutation]
+  );
 
   const handleSave = async () => {
-    console.log('handleSave called yes');
     if (!form.company_id) {
       Alert.alert(
         t('common.error') || 'Error',
@@ -638,47 +517,49 @@ export default function QuotesScreen() {
       return;
     }
 
-    // Prevent regular users from saving approved or rejected quotes
-    if (editingId && !canApproveQuotes && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+    if (editingId && !canApproveQuotes && currentQuote && currentQuote.status === 'rejected') {
       Alert.alert(
         t('common.error') || 'Error',
-        t('quotes.cannotEditApprovedOrRejected') || 'You cannot edit quotes that are approved or rejected'
+        t('quotes.cannotEditApprovedOrRejected') || 'You cannot edit quotes that are rejected'
       );
       return;
     }
 
     const saving = isCreating || isUpdating;
     try {
-      console.log('handleSave called yes 2');
       let finalStatus = form.status;
+      const currentQuoteStatus = currentQuote?.status || 'draft';
 
-      // For non-approvers creating new quotes, allow draft, sent, or pending_approval
-      if (!editingId && !canApproveQuotes) {
-        if (!['draft', 'sent', 'pending_approval'].includes(finalStatus)) {
+      if (editingId && !canApproveQuotes && currentQuoteStatus === 'approved') {
+        if (!['won', 'lost'].includes(finalStatus)) {
           Alert.alert(
             t('common.error') || 'Error',
-            t('quotes.invalidStatusForNew') || 'You can only set status to "draft", "sent", or "pending approval"'
+            t('quotes.invalidStatusForApproved') || 'You can only set outcome to "Won" or "Lost"'
           );
           return;
         }
+        await updateQuoteMutation.mutateAsync({
+          id: editingId,
+          updates: {
+            status: finalStatus,
+            ...(finalStatus === 'lost' && { lost_reason: form.lost_reason || null }),
+          },
+        });
+        setModalVisible(false);
+        setCurrentQuote(null);
+        setEditingId(null);
+        return;
       }
 
-      // For non-approvers editing quotes, only allow draft -> sent or pending_approval
-      if (editingId && !canApproveQuotes) {
-        const currentQuoteStatus = currentQuote?.status || 'draft';
-        // Only allow changing from draft to sent or pending_approval
-        if (currentQuoteStatus === 'draft' && !['draft', 'sent', 'pending_approval'].includes(finalStatus)) {
-          Alert.alert(
-            t('common.error') || 'Error',
-            t('quotes.invalidStatusChange') || 'You can only change status to "sent" or "pending approval"'
-          );
+      if (!canApproveQuotes) {
+        if (['rejected', 'won', 'lost'].includes(currentQuoteStatus)) {
+          Alert.alert(t('common.error') || 'Error', t('quotes.cannotChangeStatus') || 'You cannot change this status');
           return;
         }
-        // If not draft, don't allow status change
-        if (currentQuoteStatus !== 'draft' && finalStatus !== currentQuoteStatus) {
+        if (!['draft', 'pending_approval'].includes(finalStatus)) {
           Alert.alert(
             t('common.error') || 'Error',
-            t('quotes.cannotChangeStatus') || 'You cannot change the status of this quote'
+            t('quotes.invalidStatusForNew') || 'You can only set status to "draft" or "sent"'
           );
           return;
         }
@@ -693,10 +574,11 @@ export default function QuotesScreen() {
         expiry_date: form.expiry_date || null,
         currency: form.currency || 'SAR',
         lost_reason: form.lost_reason || null,
+        note: form.note || null,
         created_by: user?.id || null,
-        reviewed_by: null,
-        reviewed_at: null,
-        review_comment: null,
+        reviewed_by: currentQuote?.reviewed_by ?? null,
+        reviewed_at: currentQuote?.reviewed_at ?? null,
+        review_comment: currentQuote?.review_comment ?? null,
       };
 
       if (editingId) {
@@ -711,7 +593,6 @@ export default function QuotesScreen() {
     }
   };
 
-  // Handle approval actions
   const handleApproveQuote = async (quoteId: string) => {
     try {
       await updateQuoteMutation.mutateAsync({
@@ -766,6 +647,7 @@ export default function QuotesScreen() {
         id: quoteId,
         updates: {
           status: 'changes_requested',
+          note: comment,
           reviewed_by: user?.id || null,
           reviewed_at: new Date().toISOString(),
           review_comment: comment,
@@ -783,6 +665,7 @@ export default function QuotesScreen() {
         id: quoteId,
         updates: {
           status: 'pending_approval',
+          note: null,
           reviewed_by: null,
           reviewed_at: null,
           review_comment: null,
@@ -813,9 +696,37 @@ export default function QuotesScreen() {
     setFilters(cleared);
   };
 
+  const renderItem = useCallback(
+    ({ item, index }: { item: Quote; index: number }) => (
+      <QuoteRow
+        item={item}
+        index={index}
+        onEdit={openEdit}
+        onExport={handleExportPdf}
+        onDelete={handleDeleteQuote}
+        getCompanyName={getCompanyName}
+        getContactName={getContactName}
+        formatQuoteAmount={formatQuoteAmount}
+        isSmallScreen={isSmallScreen}
+        colors={colors}
+        exportingId={exportingId}
+      />
+    ),
+    [
+      openEdit,
+      handleExportPdf,
+      handleDeleteQuote,
+      getCompanyName,
+      getContactName,
+      formatQuoteAmount,
+      isSmallScreen,
+      colors,
+      exportingId,
+    ]
+  );
+
   return (
     <ScreenShell>
-      {/* Stunning Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={styles.headerTitleRow}>
@@ -880,10 +791,8 @@ export default function QuotesScreen() {
         </View>
       </View>
 
-      {/* Quick Stats Banner */}
-      <QuoteStats />
+      <QuoteStats quotes={quotes} formatQuoteAmount={formatQuoteAmount} />
 
-      {/* Filters */}
       {shouldUseMobileFilter ? (
         <FilterModal
           visible={filterModalVisible}
@@ -900,7 +809,6 @@ export default function QuotesScreen() {
         />
       )}
 
-      {/* Desktop Table Header */}
       {!isSmallScreen && (
         <View style={[styles.tableHeader, { backgroundColor: `${colors.textPrimary}05`, borderColor: `${colors.textPrimary}10` }]}>
           <Text style={[styles.colHeader, { flex: 1.8, color: colors.textMuted }]}>
@@ -956,7 +864,6 @@ export default function QuotesScreen() {
           ) : (
             <View style={styles.emptyContainer}>
               <View style={[styles.emptyStateCard, { backgroundColor: colors.cardBg, borderColor: `${ACCENT.teal}20` }]}>
-                {/* Decorative background */}
                 <View style={styles.emptyDecoration}>
                   <View style={[styles.emptyDecoCircle1, { backgroundColor: `${ACCENT.teal}08` }]} />
                   <View style={[styles.emptyDecoCircle2, { backgroundColor: `${ACCENT.violet}06` }]} />
@@ -1020,188 +927,7 @@ export default function QuotesScreen() {
             </View>
           ) : null
         }
-        renderItem={({ item: q, index }) => {
-          const statusConfig = getStatusConfig(q.status);
-          return (
-            <FadeInUp key={q.id} delay={30 * Math.min(index, 8)}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.card,
-                  isSmallScreen && styles.mobileCard,
-                  {
-                    backgroundColor: colors.cardBg,
-                    borderColor: `${colors.textPrimary}08`,
-                    transform: [{ scale: pressed ? 0.985 : 1 }],
-                  },
-                ]}
-                onPress={() => openEdit(q)}
-              >
-                {isSmallScreen ? (
-                  // Mobile Card Layout - Compact & Clean
-                  <>
-                    {/* Top accent bar */}
-                    <View style={[styles.mobileCardAccent, { backgroundColor: statusConfig.gradient[0] }]} />
-
-                    <View style={styles.mobileCardContent}>
-                      {/* Top Row: Avatar + Info + Amount */}
-                      <View style={styles.mobileCardRow}>
-                        <LinearGradient
-                          colors={[`${statusConfig.gradient[0]}30`, `${statusConfig.gradient[1]}20`]}
-                          style={styles.mobileAvatar}
-                        >
-                          <Text style={[styles.mobileAvatarText, { color: statusConfig.gradient[0] }]}>
-                            {getCompanyName(q.company_id).charAt(0).toUpperCase() || '?'}
-                          </Text>
-                        </LinearGradient>
-
-                        <View style={styles.mobileInfo}>
-                          <Text style={[styles.mobileCompanyName, { color: colors.textPrimary }]} numberOfLines={1}>
-                            {getCompanyName(q.company_id) || 'Unknown Company'}
-                          </Text>
-                          <View style={styles.mobileContactRow}>
-                            <Ionicons name="person" size={10} color={colors.textMuted} />
-                            <Text style={[styles.mobileContactName, { color: colors.textMuted }]} numberOfLines={1}>
-                              {getContactName(q.contact_id)}
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.mobileAmountCol}>
-                          <Text style={[styles.mobileAmount, { color: colors.textPrimary }]}>
-                            {formatQuoteAmount(q.total_amount, q.currency)}
-                          </Text>
-                          <StatusBadge status={q.status} size="small" />
-                        </View>
-                      </View>
-
-                      {/* Meta Row: Dates */}
-                      <View style={[styles.mobileMeta, { borderTopColor: `${colors.textPrimary}08` }]}>
-                        <View style={styles.mobileMetaGroup}>
-                          <Ionicons name="calendar-outline" size={12} color={ACCENT.teal} />
-                          <Text style={[styles.mobileMetaText, { color: colors.textMuted }]}>
-                            {formatDateDisplay(q.created_at)}
-                          </Text>
-                        </View>
-                        <View style={[styles.mobileMetaDot, { backgroundColor: colors.textMuted }]} />
-                        <View style={styles.mobileMetaGroup}>
-                          <Ionicons name="sync-outline" size={12} color={ACCENT.violet} />
-                          <Text style={[styles.mobileMetaText, { color: colors.textMuted }]}>
-                            {formatDateDisplay(q.updated_at)}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Actions Row */}
-                      <View style={styles.mobileActions}>
-                        <TouchableOpacity
-                          style={[styles.mobileBtn, { backgroundColor: `${ACCENT.teal}15` }]}
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            handleExportPdf(q);
-                          }}
-                          disabled={exportingId === q.id}
-                          activeOpacity={0.7}
-                        >
-                          {exportingId === q.id ? (
-                            <ActivityIndicator size="small" color={ACCENT.teal} />
-                          ) : (
-                            <>
-                              <Ionicons name="download-outline" size={16} color={ACCENT.teal} />
-                              <Text style={[styles.mobileBtnText, { color: ACCENT.teal }]}>Export</Text>
-                            </>
-                          )}
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.mobileBtn, { backgroundColor: `${ACCENT.rose}12` }]}
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            handleDeleteQuote(q);
-                          }}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="trash-outline" size={16} color={ACCENT.rose} />
-                          <Text style={[styles.mobileBtnText, { color: ACCENT.rose }]}>Delete</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  </>
-                ) : (
-                  // Desktop Table Row - Premium Design
-                  <>
-                    {/* Card accent line */}
-                    <View style={[styles.cardAccent, { backgroundColor: statusConfig.gradient[0] }]} />
-                    <View style={styles.desktopCompanyCell}>
-                      <LinearGradient
-                        colors={[`${ACCENT.teal}20`, `${ACCENT.violet}12`]}
-                        style={styles.desktopCompanyInitial}
-                      >
-                        <Text style={[styles.desktopCompanyInitialText, { color: ACCENT.teal }]}>
-                          {getCompanyName(q.company_id).charAt(0).toUpperCase()}
-                        </Text>
-                      </LinearGradient>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
-                          {getCompanyName(q.company_id)}
-                        </Text>
-                        <View style={styles.contactRow}>
-                          <Ionicons name="person-outline" size={11} color={colors.textMuted} />
-                          <Text style={[styles.contactText, { color: colors.textMuted }]} numberOfLines={1}>
-                            {getContactName(q.contact_id)}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                    <View style={{ flex: 1.2 }}>
-                      <StatusBadge status={q.status} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.dateText, { color: colors.textSecondary }]}>
-                        {formatDateDisplay(q.created_at)}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.dateText, { color: colors.textSecondary }]}>
-                        {formatDateDisplay(q.updated_at)}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                      <Text style={[styles.amountText, { color: colors.textPrimary }]}>
-                        {formatQuoteAmount(q.total_amount, q.currency)}
-                      </Text>
-                    </View>
-                    <View style={styles.actionButtons}>
-                      <TouchableOpacity
-                        style={[styles.actionBtn, { backgroundColor: `${ACCENT.teal}12` }]}
-                        onPress={(e) => {
-                          e.stopPropagation?.();
-                          handleExportPdf(q);
-                        }}
-                        disabled={exportingId === q.id}
-                        activeOpacity={0.8}
-                      >
-                        {exportingId === q.id ? (
-                          <ActivityIndicator size="small" color={ACCENT.teal} />
-                        ) : (
-                          <Ionicons name="cloud-download-outline" size={18} color={ACCENT.teal} />
-                        )}
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.actionBtn, { backgroundColor: `${ACCENT.rose}10` }]}
-                        onPress={(e) => {
-                          e.stopPropagation?.();
-                          handleDeleteQuote(q);
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="trash-outline" size={18} color={ACCENT.rose} />
-                      </TouchableOpacity>
-                    </View>
-                  </>
-                )}
-              </Pressable>
-            </FadeInUp>
-          );
-        }}
+        renderItem={renderItem}
       />
 
       <Modal
@@ -1234,15 +960,15 @@ export default function QuotesScreen() {
                   styles.modalInput,
                   styles.dropdownButton,
                   { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-                  !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                  isQuoteLocked && { opacity: 0.5 },
                 ]}
                 onPress={() => {
-                  if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                  if (isQuoteLocked) {
                     return;
                   }
                   setCompanyPickerVisible(true);
                 }}
-                disabled={!canApproveQuotes && !!editingId && !!currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')}
+                disabled={isQuoteLocked}
               >
                 <Text
                   style={[
@@ -1267,10 +993,10 @@ export default function QuotesScreen() {
                   styles.modalInput,
                   styles.dropdownButton,
                   { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-                  !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                  isQuoteLocked && { opacity: 0.5 },
                 ]}
                 onPress={() => {
-                  if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                  if (isQuoteLocked) {
                     return;
                   }
                   if (!form.company_id) {
@@ -1282,7 +1008,7 @@ export default function QuotesScreen() {
                   }
                   setContactPickerVisible(true);
                 }}
-                disabled={!canApproveQuotes && !!editingId && !!currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')}
+                disabled={isQuoteLocked}
               >
                 <Text
                   style={[
@@ -1300,17 +1026,38 @@ export default function QuotesScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Show review comment if quote was reviewed */}
-            {editingId && currentQuote?.review_comment && (
+            {editingId && (currentQuote?.note ?? currentQuote?.review_comment) && form.status !== 'changes_requested' && (
               <View style={[styles.modalField, { backgroundColor: colors.cardBg, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.cardBorder }]}>
                 <Text style={[styles.modalLabel, { color: colors.textMuted, marginBottom: 8 }]}>
-                  {currentQuote.status === 'rejected'
+                  {currentQuote?.status === 'rejected'
                     ? (t('quotes.rejectionReason') || 'Rejection Reason')
                     : (t('quotes.requestedChanges') || 'Requested Changes')}
                 </Text>
                 <Text style={[styles.dropdownText, { color: colors.textPrimary }]}>
-                  {currentQuote.review_comment}
+                  {currentQuote?.status === 'changes_requested' && currentQuote?.note
+                    ? currentQuote.note
+                    : currentQuote?.review_comment}
                 </Text>
+              </View>
+            )}
+
+            {(form.status === 'changes_requested' || currentQuote?.status === 'changes_requested') && (
+              <View style={styles.modalField}>
+                <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
+                  {t('quotes.requestedChanges') || 'Requested Changes'} / {t('quotes.modal.note') || 'Note'}
+                </Text>
+                <TextInput
+                  style={[
+                    styles.modalInput,
+                    { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
+                  ]}
+                  placeholder={t('quotes.modal.notePlaceholder') || 'Instructions or note (e.g. what to update)'}
+                  placeholderTextColor="#6b7280"
+                  value={form.note}
+                  onChangeText={(text) => setForm((f) => ({ ...f, note: text }))}
+                  multiline
+                  numberOfLines={3}
+                />
               </View>
             )}
 
@@ -1323,13 +1070,13 @@ export default function QuotesScreen() {
                   style={[
                     styles.modalInput,
                     { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-                    !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                    isQuoteLocked && { opacity: 0.5 },
                   ]}
                   placeholder={t('quotes.modal.lostReasonPlaceholder') || 'Enter reason for losing this quote'}
                   placeholderTextColor="#6b7280"
                   value={form.lost_reason}
                   onChangeText={(text) => {
-                    if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                    if (isQuoteLocked) {
                       return;
                     }
                     setForm((f) => ({ ...f, lost_reason: text }));
@@ -1341,7 +1088,6 @@ export default function QuotesScreen() {
               </View>
             )}
 
-            {/* Hide Total Amount on Add; show on Edit/View */}
             {editingId && (
               <View style={styles.modalField}>
                 <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
@@ -1351,13 +1097,13 @@ export default function QuotesScreen() {
                   style={[
                     styles.modalInput,
                     { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-                    !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                    isQuoteLocked && { opacity: 0.5 },
                   ]}
                   placeholder="24000"
                   placeholderTextColor="#6b7280"
                   value={form.total_amount}
                   onChangeText={(text) => {
-                    if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                    if (isQuoteLocked) {
                       return;
                     }
                     setForm((f) => ({ ...f, total_amount: text }));
@@ -1368,25 +1114,26 @@ export default function QuotesScreen() {
               </View>
             )}
 
-            {/* Status picker - show for all users */}
             <View style={styles.modalField}>
               <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
-                {t('quotes.modal.status') || 'Status'}
+                {!canApproveQuotes && currentQuote?.status === 'approved'
+                  ? (t('quotes.modal.outcome') || 'Outcome (customer accepted/rejected)')
+                  : (t('quotes.modal.status') || 'Status')}
               </Text>
               <TouchableOpacity
                 style={[
                   styles.modalInput,
                   styles.dropdownButton,
                   { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-                  !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                  !canApproveQuotes && editingId && currentQuote && currentQuote.status === 'rejected' && { opacity: 0.5 },
                 ]}
                 onPress={() => {
-                  if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                  if (!canApproveQuotes && editingId && currentQuote && currentQuote.status === 'rejected') {
                     return;
                   }
                   setStatusPickerVisible(true);
                 }}
-                disabled={!canApproveQuotes && !!editingId && !!currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')}
+                disabled={isQuoteLocked}
               >
                 <Text
                   style={[
@@ -1394,23 +1141,29 @@ export default function QuotesScreen() {
                     { color: form.status ? colors.textPrimary : '#6b7280' },
                   ]}
                 >
-                  {form.status || 'draft'}
+                  {!canApproveQuotes && currentQuote?.status === 'approved' && form.status === 'approved'
+                    ? (t('quotes.modal.chooseOutcome') || 'Choose outcome (Won / Lost)')
+                    : (form.status || 'draft')}
                 </Text>
                 <Ionicons name="chevron-down" size={20} color={colors.textMuted} />
               </TouchableOpacity>
               {!canApproveQuotes && !editingId && (
                 <Text style={[styles.modalHint, { color: colors.textMuted }]}>
-                  {t('quotes.userStatusHintNew') || 'You can set status to "draft", "sent", or "pending approval"'}
+                  {t('quotes.userStatusHintNew') || 'You can set status to "draft" or "sent" (submit for approval)'}
                 </Text>
               )}
-              {!canApproveQuotes && editingId && (
+              {!canApproveQuotes && editingId && currentQuote?.status !== 'approved' && (
                 <Text style={[styles.modalHint, { color: colors.textMuted }]}>
-                  {t('quotes.userStatusHint') || 'You can only change status to "sent" or "pending approval"'}
+                  {t('quotes.userStatusHint') || 'You can set status to "draft" or "sent"'}
+                </Text>
+              )}
+              {!canApproveQuotes && editingId && currentQuote?.status === 'approved' && (
+                <Text style={[styles.modalHint, { color: colors.textMuted }]}>
+                  {t('quotes.userStatusHintOutcome') || 'Set outcome: "Won" (customer accepted) or "Lost" (customer rejected)'}
                 </Text>
               )}
             </View>
 
-            {/* Approval actions for approvers */}
             {editingId && canApproveQuotes && currentQuote && currentQuote.status === 'pending_approval' && (
               <View style={styles.modalField}>
                 <Text style={[styles.modalLabel, { color: colors.textMuted, marginBottom: 8 }]}>
@@ -1448,7 +1201,6 @@ export default function QuotesScreen() {
               </View>
             )}
 
-            {/* Resubmit button for creators when changes are requested */}
             {editingId && !canApproveQuotes && currentQuote && currentQuote.status === 'changes_requested' && currentQuote.created_by === user?.id && (
               <View style={styles.modalField}>
                 <TouchableOpacity
@@ -1467,7 +1219,7 @@ export default function QuotesScreen() {
               label={t('quotes.modal.quoteDate') || 'Quote Date'}
               value={form.quote_date || todayYmd}
               onChange={(date) => {
-                if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                if (isQuoteLocked) {
                   return;
                 }
                 setForm((f) => ({ ...f, quote_date: date }));
@@ -1478,7 +1230,7 @@ export default function QuotesScreen() {
               labelStyle={{ ...styles.modalLabel, color: colors.textMuted }}
               inputStyle={[
                 styles.modalInput,
-                !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                isQuoteLocked && { opacity: 0.5 },
               ]}
               textStyle={{ color: colors.textPrimary }}
               placeholderColor="#6b7280"
@@ -1489,7 +1241,7 @@ export default function QuotesScreen() {
               label={t('quotes.modal.expiryDate') || 'Expiry Date'}
               value={form.expiry_date || ''}
               onChange={(date) => {
-                if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                if (isQuoteLocked) {
                   return;
                 }
                 setForm((f) => ({ ...f, expiry_date: date }));
@@ -1500,7 +1252,7 @@ export default function QuotesScreen() {
               labelStyle={{ ...styles.modalLabel, color: colors.textMuted }}
               inputStyle={[
                 styles.modalInput,
-                !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                isQuoteLocked && { opacity: 0.5 },
               ]}
               textStyle={{ color: colors.textPrimary }}
               placeholderColor="#6b7280"
@@ -1516,15 +1268,15 @@ export default function QuotesScreen() {
                   styles.modalInput,
                   styles.dropdownButton,
                   { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-                  !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                  isQuoteLocked && { opacity: 0.5 },
                 ]}
                 onPress={() => {
-                  if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                  if (isQuoteLocked) {
                     return;
                   }
                   setCurrencyPickerVisible(true);
                 }}
-                disabled={!canApproveQuotes && !!editingId && !!currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')}
+                disabled={isQuoteLocked}
               >
                 <Text
                   style={[
@@ -1544,29 +1296,37 @@ export default function QuotesScreen() {
                   style={[
                     styles.modalButton,
                     styles.modalButtonTertiary,
-                    !canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected') && { opacity: 0.5 },
+                    {
+                      borderColor: colors.cardBorder,
+                      backgroundColor: colors.cardBg,
+                    },
+                    isQuoteLocked && { opacity: 0.5 },
                   ]}
                   onPress={() => {
-                    if (!canApproveQuotes && editingId && currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')) {
+                    if (isQuoteLocked) {
                       return;
                     }
                     setModalVisible(false);
-                    openItemsModal(quotes.find((q: Quote) => q.id === editingId)!);
+                    editingQuote && openItemsModal(editingQuote);
                   }}
-                  disabled={!canApproveQuotes && !!editingId && !!currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected')}
+                  disabled={isQuoteLocked}
                 >
-                  <Text style={styles.modalButtonTertiaryText}>
+                  <Text style={[styles.modalButtonTertiaryText, { color: colors.textPrimary }]}>
                     {t('quotes.manageItems') || 'Manage Items'}
                   </Text>
                 </TouchableOpacity>
               )}
               <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonSecondary]}
+                style={[
+                  styles.modalButton,
+                  styles.modalButtonSecondary,
+                  { borderColor: colors.cardBorder, backgroundColor: colors.cardBg },
+                ]}
                 onPress={() => {
                   setModalVisible(false);
                 }}
               >
-                <Text style={styles.modalButtonSecondaryText}>
+                <Text style={[styles.modalButtonSecondaryText, { color: colors.textPrimary }]}>
                   {t('common.cancel')}
                 </Text>
               </TouchableOpacity>
@@ -1574,10 +1334,10 @@ export default function QuotesScreen() {
                 style={[
                   styles.modalButton,
                   styles.modalButtonPrimary,
-                  ((isCreating || isUpdating) || (!canApproveQuotes && !!editingId && !!currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected'))) && { opacity: 0.6 },
+                  ((isCreating || isUpdating) || isQuoteLocked) && { opacity: 0.6 },
                 ]}
                 onPress={handleSave}
-                disabled={(isCreating || isUpdating) || (!canApproveQuotes && !!editingId && !!currentQuote && (currentQuote.status === 'approved' || currentQuote.status === 'rejected'))}
+                disabled={(isCreating || isUpdating) || isQuoteLocked}
               >
                 {(isCreating || isUpdating) ? (
                   <ActivityIndicator size="small" color="#ffffff" />
@@ -1592,7 +1352,6 @@ export default function QuotesScreen() {
         </View>
       </Modal>
 
-      {/* Quote Items Modal */}
       <Modal
         transparent
         visible={itemsModalVisible}
@@ -1652,7 +1411,7 @@ export default function QuotesScreen() {
                       </Text>
                       <Text style={[styles.itemMeta, { color: colors.textMuted }]}>
                         {(t('quotes.itemQuantity') || 'Quantity') +
-                          `: ${item.quantity} ├ù ${item.unit_price}`}{' '}
+                          `: ${item.quantity} × ${item.unit_price}`}{' '}
                         {item.discount_percent > 0 && `(-${item.discount_percent}%)`}
                       </Text>
                       <Text style={[styles.itemTotal, { color: colors.textPrimary }]}>
@@ -1661,19 +1420,16 @@ export default function QuotesScreen() {
                       </Text>
                     </View>
                     <Pressable
-                      onPress={() => {
-                        console.log('Delete button pressed for item:', item.id);
-                        handleDeleteItem(item);
-                      }}
+                      onPress={() => handleDeleteItem(item)}
                       style={({ pressed }) => [
                         styles.deleteItemButton,
                         {
                           backgroundColor: pressed ? 'rgba(239, 68, 68, 0.1)' : 'transparent',
-                          opacity: pressed ? 0.7 : (!canApproveQuotes && editingId && quotes.find((q: Quote) => q.id === editingId) && (quotes.find((q: Quote) => q.id === editingId)!.status === 'approved' || quotes.find((q: Quote) => q.id === editingId)!.status === 'rejected')) ? 0.5 : 1,
+                          opacity: pressed ? 0.7 : isItemsLocked ? 0.5 : 1,
                         },
                       ]}
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      disabled={!canApproveQuotes && !!editingId && !!quotes.find((q: Quote) => q.id === editingId) && (quotes.find((q: Quote) => q.id === editingId)!.status === 'approved' || quotes.find((q: Quote) => q.id === editingId)!.status === 'rejected')}
+                      disabled={isItemsLocked}
                     >
                       <Ionicons name="trash-outline" size={20} color="#ef4444" />
                     </Pressable>
@@ -1706,14 +1462,22 @@ export default function QuotesScreen() {
                   >
                     {itemForm.product_id
                       ? getSelectedProductName()
-                      : (t('quotes.itemProductPlaceholder') || 'Select Product (Optional)')}
+                      : (t('quotes.itemProductOrCustom') || 'Select Product or add one-time item below')}
                   </Text>
                   <Ionicons name="chevron-down" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
+                {!itemForm.product_id && (
+                  <Text style={[styles.modalHint, { color: colors.textMuted, marginTop: 4 }]}>
+                    {t('quotes.itemCustomHint') || 'Leave as "Custom" and fill description + price for a one-time item (not saved to products).'}
+                  </Text>
+                )}
               </View>
               <View style={styles.modalField}>
                 <Text style={[styles.modalLabel, { color: colors.textMuted }]}>
                   {t('quotes.itemDescription') || 'Description'}
+                  {!itemForm.product_id && (
+                    <Text style={{ color: colors.textMuted, fontWeight: '400', fontSize: 12 }}> {t('quotes.requiredForCustom') || '(required for one-time items)'}</Text>
+                  )}
                 </Text>
                 <TextInput
                   style={[styles.modalInput, { color: colors.textPrimary, backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
@@ -1763,13 +1527,9 @@ export default function QuotesScreen() {
                 />
               </View>
               <TouchableOpacity
-                style={[
-                  styles.modalButton,
-                  styles.modalButtonPrimary,
-                  !canApproveQuotes && editingId && quotes.find((q: Quote) => q.id === editingId) && (quotes.find((q: Quote) => q.id === editingId)!.status === 'approved' || quotes.find((q: Quote) => q.id === editingId)!.status === 'rejected') && { opacity: 0.6 },
-                ]}
+                style={[styles.modalButton, styles.modalButtonPrimary, isItemsLocked && { opacity: 0.6 }]}
                 onPress={handleSaveItem}
-                disabled={!canApproveQuotes && !!editingId && !!quotes.find((q: Quote) => q.id === editingId) && (quotes.find((q: Quote) => q.id === editingId)!.status === 'approved' || quotes.find((q: Quote) => q.id === editingId)!.status === 'rejected')}
+                disabled={isItemsLocked}
               >
                 <Text style={styles.modalButtonPrimaryText}>
                   {t('quotes.addItem') || 'Add Item'}
@@ -1780,353 +1540,110 @@ export default function QuotesScreen() {
         </View>
       </Modal>
 
-      {/* Company Picker Modal */}
-      <Modal
-        transparent
+      <PickerModal
         visible={companyPickerVisible}
-        animationType="slide"
-        onRequestClose={() => setCompanyPickerVisible(false)}
-        presentationStyle="overFullScreen"
-      >
-        <View style={styles.pickerBackdrop}>
-          <View
-            style={[
-              styles.pickerContainer,
-              { backgroundColor: colors.surface, borderColor: colors.cardBorder },
-            ]}
-          >
-            <View style={styles.pickerHeader}>
-              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>
-                {t('quotes.modal.company') || 'Select Company'}
-              </Text>
-              <TouchableOpacity onPress={() => setCompanyPickerVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={styles.pickerList}>
-              {companies.length === 0 ? (
-                <View style={styles.pickerEmpty}>
-                  <Text style={[styles.pickerEmptyText, { color: colors.textMuted }]}>
-                    {t('companies.noCompanies') || 'No companies available'}
-                  </Text>
-                </View>
-              ) : (
-                companies.map((company: Company) => (
-                  <TouchableOpacity
-                    key={company.id}
-                    style={[
-                      styles.pickerItem,
-                      form.company_id === company.id && styles.pickerItemSelected,
-                      { borderBottomColor: colors.cardBorder },
-                    ]}
-                    onPress={() => handleSelectCompany(company.id)}
-                  >
-                    <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>
-                      {company.name}
-                    </Text>
-                    {form.company_id === company.id && (
-                      <Ionicons name="checkmark" size={20} color={colors.primary} />
-                    )}
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setCompanyPickerVisible(false)}
+        title={t('quotes.modal.company') || 'Select Company'}
+        options={companies.map((c: Company) => ({ value: c.id, label: c.name }))}
+        selectedValue={form.company_id || null}
+        onSelect={(id) => handleSelectCompany(id)}
+        emptyMessage={t('companies.noCompanies') || 'No companies available'}
+        colors={colors}
+      />
 
-      {/* Contact Picker Modal */}
-      <Modal
-        transparent
+      <PickerModal
         visible={contactPickerVisible}
-        animationType="slide"
-        onRequestClose={() => setContactPickerVisible(false)}
-        presentationStyle="overFullScreen"
-      >
-        <View style={styles.pickerBackdrop}>
-          <View
-            style={[
-              styles.pickerContainer,
-              { backgroundColor: colors.surface, borderColor: colors.cardBorder },
-            ]}
-          >
-            <View style={styles.pickerHeader}>
-              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>
-                {t('quotes.modal.contact') || 'Select Contact'}
-              </Text>
-              <TouchableOpacity onPress={() => setContactPickerVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={styles.pickerList}>
-              <TouchableOpacity
-                style={[
-                  styles.pickerItem,
-                  !form.contact_id && styles.pickerItemSelected,
-                  { borderBottomColor: colors.cardBorder },
-                ]}
-                onPress={() => {
-                  setForm((f) => ({ ...f, contact_id: '' }));
-                  setContactPickerVisible(false);
-                }}
-              >
-                <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>
-                  {t('common.none') || 'None (Optional)'}
-                </Text>
-                {!form.contact_id && (
-                  <Ionicons name="checkmark" size={20} color={colors.primary} />
-                )}
-              </TouchableOpacity>
+        onClose={() => setContactPickerVisible(false)}
+        title={t('quotes.modal.contact') || 'Select Contact'}
+        firstOption={{ value: '', label: t('common.none') || 'None (Optional)' }}
+        options={getFilteredContacts().map((c: Contact) => ({
+          value: c.id,
+          label: `${c.first_name} ${c.last_name || ''}`.trim() || c.email || c.phone || 'Contact',
+        }))}
+        selectedValue={form.contact_id}
+        onSelect={(id) => setForm((f) => ({ ...f, contact_id: id }))}
+        emptyMessage={t('contacts.noContacts') || 'No contacts available'}
+        colors={colors}
+      />
 
-              {getFilteredContacts().length === 0 ? (
-                <View style={styles.pickerEmpty}>
-                  <Text style={[styles.pickerEmptyText, { color: colors.textMuted }]}>
-                    {t('contacts.noContacts') || 'No contacts available'}
-                  </Text>
-                </View>
-              ) : (
-                getFilteredContacts().map((contact: Contact) => (
-                  <TouchableOpacity
-                    key={contact.id}
-                    style={[
-                      styles.pickerItem,
-                      form.contact_id === contact.id && styles.pickerItemSelected,
-                      { borderBottomColor: colors.cardBorder },
-                    ]}
-                    onPress={() => {
-                      setForm((f) => ({ ...f, contact_id: contact.id }));
-                      setContactPickerVisible(false);
-                    }}
-                  >
-                    <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>
-                      {`${contact.first_name} ${contact.last_name || ''}`.trim() || contact.email || contact.phone || 'Contact'}
-                    </Text>
-                    {form.contact_id === contact.id && (
-                      <Ionicons name="checkmark" size={20} color={colors.primary} />
-                    )}
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Product Picker Modal (for Quote Items) */}
-      <Modal
-        transparent
+      <PickerModal
         visible={productPickerVisible}
-        animationType="slide"
-        onRequestClose={() => setProductPickerVisible(false)}
-        presentationStyle="overFullScreen"
-      >
-        <View style={styles.pickerBackdrop}>
-          <View
-            style={[
-              styles.pickerContainer,
-              { backgroundColor: colors.surface, borderColor: colors.cardBorder },
-            ]}
-          >
-            <View style={styles.pickerHeader}>
-              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>
-                {t('quotes.itemProduct') || 'Select Product'}
-              </Text>
-              <TouchableOpacity onPress={() => setProductPickerVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={styles.pickerList}>
-              <TouchableOpacity
-                style={[
-                  styles.pickerItem,
-                  !itemForm.product_id && styles.pickerItemSelected,
-                  { borderBottomColor: colors.cardBorder },
-                ]}
-                onPress={() => {
-                  setItemForm((f) => ({ ...f, product_id: '' }));
-                  setProductPickerVisible(false);
-                }}
-              >
-                <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>
-                  {t('common.none') || 'None (Optional)'}
-                </Text>
-                {!itemForm.product_id && (
-                  <Ionicons name="checkmark" size={20} color={colors.primary} />
-                )}
-              </TouchableOpacity>
+        onClose={() => setProductPickerVisible(false)}
+        title={t('quotes.itemProduct') || 'Select Product'}
+        firstOption={{
+          value: '',
+          label: t('quotes.itemCustomOption') || 'Custom / one-time item (no product)',
+        }}
+        options={products.map((p: Product) => ({
+          value: p.id,
+          label: p.base_price != null ? `${p.name} — ${p.base_price}` : p.name,
+        }))}
+        selectedValue={itemForm.product_id || null}
+        onSelect={(id) => handleSelectProduct(id)}
+        emptyMessage={t('products.noProducts') || 'No products available'}
+        colors={colors}
+      />
 
-              {products.length === 0 ? (
-                <View style={styles.pickerEmpty}>
-                  <Text style={[styles.pickerEmptyText, { color: colors.textMuted }]}>
-                    {t('products.noProducts') || 'No products available'}
-                  </Text>
-                </View>
-              ) : (
-                products.map((p: Product) => (
-                  <TouchableOpacity
-                    key={p.id}
-                    style={[
-                      styles.pickerItem,
-                      itemForm.product_id === p.id && styles.pickerItemSelected,
-                      { borderBottomColor: colors.cardBorder },
-                    ]}
-                    onPress={() => handleSelectProduct(p.id)}
-                  >
-                    <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>
-                      {p.name}
-                      {p.base_price != null ? ` — ${p.base_price}` : ''}
-                    </Text>
-                    {itemForm.product_id === p.id && (
-                      <Ionicons name="checkmark" size={20} color={colors.primary} />
-                    )}
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Currency Picker Modal */}
-      <Modal
-        transparent
+      <PickerModal
         visible={currencyPickerVisible}
-        animationType="slide"
-        onRequestClose={() => setCurrencyPickerVisible(false)}
-        presentationStyle="overFullScreen"
-      >
-        <View style={styles.pickerBackdrop}>
-          <View
-            style={[
-              styles.pickerContainer,
-              { backgroundColor: colors.surface, borderColor: colors.cardBorder },
-            ]}
-          >
-            <View style={styles.pickerHeader}>
-              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>
-                {t('quotes.modal.currency') || 'Select Currency'}
-              </Text>
-              <TouchableOpacity onPress={() => setCurrencyPickerVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={styles.pickerList}>
-              {['SAR', 'USD'].map((currency) => (
-                <TouchableOpacity
-                  key={currency}
-                  style={[
-                    styles.pickerItem,
-                    form.currency === currency && styles.pickerItemSelected,
-                    { borderBottomColor: colors.cardBorder },
-                  ]}
-                  onPress={() => {
-                    setForm((f) => ({ ...f, currency }));
-                    setCurrencyPickerVisible(false);
-                  }}
-                >
-                  <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>
-                    {currency}
-                  </Text>
-                  {form.currency === currency && (
-                    <Ionicons name="checkmark" size={20} color={colors.primary} />
-                  )}
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setCurrencyPickerVisible(false)}
+        title={t('quotes.modal.currency') || 'Select Currency'}
+        options={['SAR', 'USD'].map((c) => ({ value: c, label: c }))}
+        selectedValue={form.currency}
+        onSelect={(currency) => setForm((f) => ({ ...f, currency }))}
+        colors={colors}
+      />
 
-      {/* Status Picker Modal */}
-      <Modal
-        transparent
-        visible={statusPickerVisible}
-        animationType="slide"
-        onRequestClose={() => setStatusPickerVisible(false)}
-        presentationStyle="overFullScreen"
-      >
-        <View style={styles.pickerBackdrop}>
-          <View
-            style={[
-              styles.pickerContainer,
-              { backgroundColor: colors.surface, borderColor: colors.cardBorder },
-            ]}
-          >
-            <View style={styles.pickerHeader}>
-              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>
-                {t('quotes.modal.status') || 'Select Status'}
-              </Text>
-              <TouchableOpacity onPress={() => setStatusPickerVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={styles.pickerList}>
-              {(() => {
-                // For non-approvers, only show draft, sent, and pending_approval
-                const currentQuoteStatus = currentQuote?.status || 'draft';
-                let availableStatuses = ['draft', 'sent', 'pending_approval', 'changes_requested', 'approved', 'rejected'];
+      {(() => {
+        const currentQuoteStatus = currentQuote?.status || 'draft';
+        const statusLabels: Record<string, string> = {
+          draft: 'Draft',
+          sent: 'Sent',
+          pending_approval: 'Sent',
+          changes_requested: 'Changes requested',
+          approved: 'Approved',
+          rejected: 'Rejected',
+          won: 'Won',
+          lost: 'Lost',
+        };
+        let availableStatuses: string[];
+        if (!canApproveQuotes) {
+          if (currentQuoteStatus === 'approved') {
+            availableStatuses = ['won', 'lost'];
+          } else if (['rejected', 'won', 'lost'].includes(currentQuoteStatus)) {
+            availableStatuses = [currentQuoteStatus];
+          } else {
+            availableStatuses = ['draft', 'pending_approval'];
+          }
+        } else {
+          availableStatuses = ['draft', 'sent', 'changes_requested', 'approved', 'rejected'];
+        }
+        const statusOptions: PickerOption<string>[] = availableStatuses.map((status) => ({
+          value: status,
+          label: statusLabels[status] ?? status.replace('_', ' '),
+          disabled:
+            !canApproveQuotes &&
+            !!editingId &&
+            ['rejected', 'won', 'lost'].includes(currentQuoteStatus) &&
+            status !== currentQuoteStatus,
+        }));
+        return (
+          <PickerModal
+            visible={statusPickerVisible}
+            onClose={() => setStatusPickerVisible(false)}
+            title={
+              !canApproveQuotes && currentQuote?.status === 'approved'
+                ? (t('quotes.modal.selectOutcome') || 'Select Outcome')
+                : (t('quotes.modal.status') || 'Select Status')
+            }
+            options={statusOptions}
+            selectedValue={form.status}
+            onSelect={(status) => setForm((f) => ({ ...f, status }))}
+            colors={colors}
+          />
+        );
+      })()}
 
-                if (!canApproveQuotes) {
-                  // Non-approvers can only see and select: draft, sent, pending_approval
-                  availableStatuses = ['draft', 'sent', 'pending_approval'];
-                }
-
-                return availableStatuses.map((status) => {
-                  // For non-approvers editing, disable statuses that are not allowed
-                  const isDisabled = !canApproveQuotes && !!editingId &&
-                    currentQuoteStatus !== 'draft' && status !== currentQuoteStatus;
-
-                  return (
-                    <TouchableOpacity
-                      key={status}
-                      style={[
-                        styles.pickerItem,
-                        form.status === status && styles.pickerItemSelected,
-                        { borderBottomColor: colors.cardBorder },
-                        isDisabled && { opacity: 0.5 },
-                      ]}
-                      onPress={() => {
-                        // Only allow approvers to set approval-related statuses
-                        if (!canApproveQuotes && ['approved', 'rejected', 'changes_requested'].includes(status)) {
-                          return;
-                        }
-                        // For non-approvers editing, only allow changing from draft
-                        if (!canApproveQuotes && editingId && currentQuoteStatus !== 'draft') {
-                          if (status !== currentQuoteStatus) {
-                            Alert.alert(
-                              t('common.error') || 'Error',
-                              t('quotes.cannotChangeStatus') || 'You can only change status from "draft" to "sent" or "pending approval"'
-                            );
-                            return;
-                          }
-                        }
-                        setForm((f) => ({ ...f, status }));
-                        setStatusPickerVisible(false);
-                      }}
-                      disabled={isDisabled}
-                    >
-                      <Text style={[
-                        styles.pickerItemText,
-                        {
-                          color: isDisabled ? colors.textMuted : colors.textPrimary,
-                          textTransform: 'capitalize'
-                        }
-                      ]}>
-                        {status.replace('_', ' ')}
-                      </Text>
-                      {form.status === status && (
-                        <Ionicons name="checkmark" size={20} color={colors.primary} />
-                      )}
-                    </TouchableOpacity>
-                  );
-                });
-              })()}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Approval Comment Modal */}
       <Modal
         transparent
         visible={showApprovalModal !== null}
@@ -2181,13 +1698,17 @@ export default function QuotesScreen() {
 
             <View style={styles.modalActions}>
               <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonSecondary]}
+                style={[
+                  styles.modalButton,
+                  styles.modalButtonSecondary,
+                  { borderColor: colors.cardBorder, backgroundColor: colors.cardBg },
+                ]}
                 onPress={() => {
                   setShowApprovalModal(null);
                   setApprovalComment('');
                 }}
               >
-                <Text style={styles.modalButtonSecondaryText}>
+                <Text style={[styles.modalButtonSecondaryText, { color: colors.textPrimary }]}>
                   {t('common.cancel')}
                 </Text>
               </TouchableOpacity>
@@ -2226,862 +1747,311 @@ export default function QuotesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  // ========== HEADER ==========
-  header: {
-    marginBottom: 10,
-    paddingHorizontal: 16,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerIconWrapper: {
-    position: 'relative',
-  },
-  headerIconGradient: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerIconGlow: {
-    position: 'absolute',
-    top: 4,
-    left: 4,
-    right: 4,
-    bottom: -4,
-    borderRadius: 12,
-    opacity: 0.25,
-    zIndex: -1,
-  },
-  headerTitleContainer: {
-    gap: 1,
-  },
-  headerSubtitle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  onlineDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  filterButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  filterBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  filterBadgeText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '700',
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  count: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
+function StatusBadge({ status, size = 'normal' }: { status: string; size?: 'small' | 'normal' }) {
+  const config = getStatusConfig(status);
+  const isSmall = size === 'small';
+  return (
+    <View style={[styles.statusBadgeWrapper, isSmall && styles.statusBadgeSmall]}>
+      <LinearGradient
+        colors={config.gradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.statusBadgeGradient, isSmall && styles.statusBadgeGradientSmall]}
+      >
+        <Ionicons name={config.icon as any} size={isSmall ? 10 : 12} color={config.text} />
+        <Text style={[styles.statusBadgeText, isSmall && styles.statusBadgeTextSmall, { color: config.text }]}>
+          {config.label}
+        </Text>
+      </LinearGradient>
+    </View>
+  );
+}
 
-  // ========== STATS BANNER ==========
-  statsContainer: {
-    marginBottom: 12,
-    marginHorizontal: 16,
-  },
-  statsGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  statItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-  },
-  statIconBg: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  statLabel: {
-    fontSize: 9,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.2,
-    opacity: 0.7,
-  },
-  statDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: 'rgba(107, 114, 128, 0.15)',
-    marginHorizontal: 8,
-  },
+function QuoteStats({
+  quotes,
+  formatQuoteAmount,
+}: {
+  quotes: Quote[];
+  formatQuoteAmount: (amount: number | string, currency?: string) => string;
+}) {
+  const { colors } = useTheme();
+  const stats = useMemo(() => {
+    const approved = quotes.filter((q: Quote) => q.status === 'approved' || q.status === 'accepted' || q.status === 'won').length;
+    const pending = quotes.filter((q: Quote) => q.status === 'pending_approval' || q.status === 'proposal' || q.status === 'sent').length;
+    const total = quotes.reduce((sum: number, q: Quote) => sum + (q.total_amount || 0), 0);
+    return { approved, pending, total };
+  }, [quotes]);
+  if (quotes.length === 0) return null;
+  return (
+    <View style={styles.statsContainer}>
+      <LinearGradient
+        colors={[`${ACCENT.teal}15`, `${ACCENT.violet}10`]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.statsGradient, { borderColor: `${ACCENT.teal}30` }]}
+      >
+        <View style={styles.statItem}>
+          <View style={[styles.statIconBg, { backgroundColor: `${ACCENT.emerald}20` }]}>
+            <Ionicons name="checkmark-done" size={16} color={ACCENT.emerald} />
+          </View>
+          <View>
+            <Text style={[styles.statValue, { color: colors.textPrimary }]}>{stats.approved}</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>Approved</Text>
+          </View>
+        </View>
+        <View style={styles.statDivider} />
+        <View style={styles.statItem}>
+          <View style={[styles.statIconBg, { backgroundColor: `${ACCENT.violet}20` }]}>
+            <Ionicons name="hourglass-outline" size={16} color={ACCENT.violet} />
+          </View>
+          <View>
+            <Text style={[styles.statValue, { color: colors.textPrimary }]}>{stats.pending}</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>Pending</Text>
+          </View>
+        </View>
+        <View style={styles.statDivider} />
+        <View style={styles.statItem}>
+          <View style={[styles.statIconBg, { backgroundColor: `${ACCENT.teal}20` }]}>
+            <Ionicons name="wallet-outline" size={16} color={ACCENT.teal} />
+          </View>
+          <View>
+            <Text style={[styles.statValue, { color: colors.textPrimary }]}>{formatQuoteAmount(stats.total, 'SAR')}</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>Total Value</Text>
+          </View>
+        </View>
+      </LinearGradient>
+    </View>
+  );
+}
 
-  // ========== TABLE HEADER ==========
-  tableHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-    marginHorizontal: 16,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  colHeader: {
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
+function SkeletonCard() {
+  const { colors } = useTheme();
+  const pulseAnim = useRef(new Animated.Value(0.3)).current;
+  useEffect(() => {
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 0.3, duration: 800, useNativeDriver: true }),
+      ])
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [pulseAnim]);
+  return (
+    <View style={[styles.skeletonCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+      <View style={styles.skeletonHeader}>
+        <Animated.View style={[styles.skeletonAvatar, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
+        <View style={styles.skeletonTextContainer}>
+          <Animated.View style={[styles.skeletonTextLong, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
+          <Animated.View style={[styles.skeletonTextShort, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
+        </View>
+      </View>
+      <View style={styles.skeletonFooter}>
+        <Animated.View style={[styles.skeletonBadge, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
+        <Animated.View style={[styles.skeletonAmount, { opacity: pulseAnim, backgroundColor: colors.cardBorder }]} />
+      </View>
+    </View>
+  );
+}
 
-  // ========== LIST ==========
-  listContent: {
-    flexGrow: 1,
-    paddingBottom: 24,
-    paddingHorizontal: 16,
-    gap: 10,
-  },
-  emptyScrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
+type QuoteRowColors = Pick<
+  ReturnType<typeof useTheme>['colors'],
+  'textPrimary' | 'textMuted' | 'cardBg' | 'textSecondary' | 'cardBorder' | 'primary'
+>;
 
-  // ========== CARD ==========
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 18,
-    paddingLeft: 0,
-    paddingRight: 16,
-    paddingVertical: 14,
-    borderWidth: 1,
-    overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.08,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 3,
-      },
-      web: {
-        transition: 'all 0.15s ease',
-      },
-    }),
-  },
-  cardAccent: {
-    width: 4,
-    height: '70%',
-    borderRadius: 2,
-    marginRight: 12,
-    marginLeft: 4,
-  },
+type QuoteRowProps = {
+  item: Quote;
+  index: number;
+  onEdit: (quote: Quote) => void;
+  onExport: (quote: Quote) => void;
+  onDelete: (quote: Quote) => void;
+  getCompanyName: (id: string) => string;
+  getContactName: (id: string | null) => string;
+  formatQuoteAmount: (amount: number | string, currency?: string) => string;
+  isSmallScreen: boolean;
+  colors: QuoteRowColors;
+  exportingId: string | null;
+};
 
-  // ========== MOBILE CARD ==========
-  mobileCard: {
-    flexDirection: 'column',
-    padding: 0,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  mobileCardAccent: {
-    height: 3,
-    width: '100%',
-  },
-  mobileCardContent: {
-    padding: 14,
-    gap: 12,
-  },
-  mobileCardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  mobileAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mobileAvatarText: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  mobileInfo: {
-    flex: 1,
-    gap: 3,
-  },
-  mobileCompanyName: {
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  mobileContactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  mobileContactName: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  mobileAmountCol: {
-    alignItems: 'flex-end',
-    gap: 6,
-  },
-  mobileAmount: {
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  mobileMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingTop: 10,
-    borderTopWidth: 1,
-    gap: 10,
-  },
-  mobileMetaGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  mobileMetaDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    opacity: 0.4,
-  },
-  mobileMetaText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  mobileActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  mobileBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  mobileBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-
-  // Legacy (keep for desktop compatibility)
-  contactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  contactText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-
-  // ========== TYPOGRAPHY ==========
-  name: {
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  meta: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  dateText: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  amountText: {
-    fontSize: 17,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-
-  // ========== STATUS BADGE ==========
-  statusBadgeWrapper: {
-    alignSelf: 'flex-start',
-  },
-  statusBadgeSmall: {},
-  statusBadgeGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 16,
-  },
-  statusBadgeGradientSmall: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    gap: 3,
-  },
-  statusBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.2,
-  },
-  statusBadgeTextSmall: {
-    fontSize: 9,
-  },
-
-  // ========== DESKTOP ==========
-  desktopCompanyCell: {
-    flex: 1.8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  desktopCompanyInitial: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  desktopCompanyInitialText: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  actionButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginLeft: 16,
-  },
-  actionBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  exportButton: {
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteButton: {
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  // ========== ADD BUTTON ==========
-  addButton: {
-    borderRadius: 12,
-    overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#14b8a6',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.25,
-        shadowRadius: 6,
-      },
-      android: {
-        elevation: 3,
-      },
-    }),
-  },
-  addButtonGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 12,
-    paddingRight: 14,
-    paddingVertical: 10,
-  },
-  addButtonIcon: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addButtonText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-
-  // ========== SKELETON LOADER ==========
-  skeletonContainer: {
-    gap: 12,
-    paddingHorizontal: 16,
-  },
-  skeletonCard: {
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-  },
-  skeletonHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 16,
-  },
-  skeletonAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-  },
-  skeletonTextContainer: {
-    flex: 1,
-    gap: 8,
-  },
-  skeletonTextLong: {
-    height: 14,
-    borderRadius: 7,
-    width: '70%',
-  },
-  skeletonTextShort: {
-    height: 12,
-    borderRadius: 6,
-    width: '40%',
-  },
-  skeletonFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  skeletonBadge: {
-    width: 70,
-    height: 26,
-    borderRadius: 13,
-  },
-  skeletonAmount: {
-    width: 90,
-    height: 20,
-    borderRadius: 10,
-  },
-
-  // ========== EMPTY STATE ==========
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 48,
-    paddingHorizontal: 24,
-  },
-  emptyStateCard: {
-    alignItems: 'center',
-    padding: 40,
-    borderRadius: 28,
-    borderWidth: 1.5,
-    maxWidth: 360,
-    width: '100%',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  emptyDecoration: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  emptyDecoCircle1: {
-    position: 'absolute',
-    top: -40,
-    right: -40,
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-  },
-  emptyDecoCircle2: {
-    position: 'absolute',
-    bottom: -60,
-    left: -60,
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-  },
-  emptyIconWrapper: {
-    position: 'relative',
-    marginBottom: 24,
-  },
-  emptyIconGradient: {
-    width: 80,
-    height: 80,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyIconRing: {
-    position: 'absolute',
-    top: -8,
-    left: -8,
-    right: -8,
-    bottom: -8,
-    borderRadius: 32,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-  },
-  emptyTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    marginBottom: 10,
-    textAlign: 'center',
-    letterSpacing: -0.5,
-  },
-  emptyText: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 22,
-    maxWidth: 260,
-  },
-  emptyStateButton: {
-    marginTop: 28,
-    borderRadius: 16,
-    overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#14b8a6',
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.35,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 6,
-      },
-    }),
-  },
-  emptyStateButtonGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-  },
-  emptyStateButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  emptyHints: {
-    flexDirection: 'row',
-    gap: 20,
-    marginTop: 32,
-  },
-  emptyHintItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  emptyHintText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  loadingContainer: {
-    alignItems: 'center',
-    padding: 32,
-    borderRadius: 20,
-    gap: 16,
-  },
-  loadingText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(8px)',
-      },
-    }),
-  },
-  modalCard: {
-    width: 360,
-    maxWidth: '90%',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 20 },
-        shadowOpacity: 0.4,
-        shadowRadius: 30,
-      },
-      android: {
-        elevation: 25,
-      },
-      web: {
-        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-      },
-    }),
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 20,
-    letterSpacing: -0.3,
-  },
-  modalField: {
-    marginBottom: 16,
-  },
-  modalLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  modalInput: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-  },
-  dateButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  modalHint: {
-    fontSize: 11,
-    marginTop: 6,
-    fontStyle: 'italic',
-    opacity: 0.7,
-  },
-  dropdownButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingRight: 12,
-  },
-  dropdownText: {
-    flex: 1,
-    fontSize: 14,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginTop: 20,
-    gap: 10,
-  },
-  modalButton: {
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 12,
-    minWidth: 80,
-    alignItems: 'center',
-  },
-  modalButtonSecondary: {
-    borderWidth: 1,
-  },
-  modalButtonSecondaryText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  modalButtonPrimary: {
-    backgroundColor: '#4f46e5',
-  },
-  modalButtonPrimaryText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  footerLoader: {
-    paddingVertical: 24,
-    alignItems: 'center',
-  },
-  modalButtonTertiary: {
-    borderWidth: 1,
-  },
-  modalButtonTertiaryText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  itemsModalCard: {
-    width: 400,
-    maxWidth: '95%',
-    maxHeight: '90%',
-  },
-  itemsModalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(107, 114, 128, 0.2)',
-  },
-  itemsList: {
-    maxHeight: 320,
-    marginBottom: 20,
-  },
-  itemCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    justifyContent: 'space-between',
-  },
-  itemCardContent: {
-    flex: 1,
-    marginRight: 12,
-  },
-  itemName: {
-    fontSize: 15,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-  },
-  itemMeta: {
-    fontSize: 12,
-    marginTop: 4,
-    opacity: 0.8,
-  },
-  itemTotal: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginTop: 6,
-  },
-  deleteItemButton: {
-    padding: 10,
-    minWidth: 44,
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 10,
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-  },
-  itemForm: {
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(107, 114, 128, 0.2)',
-    paddingTop: 20,
-  },
-  pickerBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-    justifyContent: 'flex-end',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(4px)',
-      },
-    }),
-  },
-  pickerContainer: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    maxHeight: '75%',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -10 },
-        shadowOpacity: 0.25,
-        shadowRadius: 20,
-      },
-      android: {
-        elevation: 20,
-      },
-    }),
-  },
-  pickerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 20,
-    borderBottomWidth: 1,
-  },
-  pickerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  pickerList: {
-    maxHeight: 420,
-  },
-  pickerItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-  },
-  pickerItemSelected: {
-    backgroundColor: 'rgba(79, 70, 229, 0.12)',
-  },
-  pickerItemText: {
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  pickerEmpty: {
-    padding: 48,
-    alignItems: 'center',
-  },
-  pickerEmptyText: {
-    fontSize: 14,
-  },
+const QuoteRow = React.memo(function QuoteRow({
+  item: q,
+  index,
+  onEdit,
+  onExport,
+  onDelete,
+  getCompanyName,
+  getContactName,
+  formatQuoteAmount,
+  isSmallScreen,
+  colors,
+  exportingId,
+}: QuoteRowProps) {
+  const statusConfig = getStatusConfig(q.status);
+  return (
+    <FadeInUp key={q.id} delay={30 * Math.min(index, 8)}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.card,
+          isSmallScreen && styles.mobileCard,
+          {
+            backgroundColor: colors.cardBg,
+            borderColor: `${colors.textPrimary}08`,
+            transform: [{ scale: pressed ? 0.985 : 1 }],
+          },
+        ]}
+        onPress={() => onEdit(q)}
+      >
+        {isSmallScreen ? (
+          <>
+            <View style={[styles.mobileCardAccent, { backgroundColor: statusConfig.gradient[0] }]} />
+            <View style={styles.mobileCardContent}>
+              <View style={styles.mobileCardRow}>
+                <LinearGradient
+                  colors={[`${statusConfig.gradient[0]}30`, `${statusConfig.gradient[1]}20`]}
+                  style={styles.mobileAvatar}
+                >
+                  <Text style={[styles.mobileAvatarText, { color: statusConfig.gradient[0] }]}>
+                    {getCompanyName(q.company_id).charAt(0).toUpperCase() || '?'}
+                  </Text>
+                </LinearGradient>
+                <View style={styles.mobileInfo}>
+                  <Text style={[styles.mobileCompanyName, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {getCompanyName(q.company_id) || 'Unknown Company'}
+                  </Text>
+                  <View style={styles.mobileContactRow}>
+                    <Ionicons name="person" size={10} color={colors.textMuted} />
+                    <Text style={[styles.mobileContactName, { color: colors.textMuted }]} numberOfLines={1}>
+                      {getContactName(q.contact_id)}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.mobileAmountCol}>
+                  <Text style={[styles.mobileAmount, { color: colors.textPrimary }]}>
+                    {formatQuoteAmount(q.total_amount, q.currency)}
+                  </Text>
+                  <StatusBadge status={q.status} size="small" />
+                </View>
+              </View>
+              <View style={[styles.mobileMeta, { borderTopColor: `${colors.textPrimary}08` }]}>
+                <View style={styles.mobileMetaGroup}>
+                  <Ionicons name="calendar-outline" size={12} color={ACCENT.teal} />
+                  <Text style={[styles.mobileMetaText, { color: colors.textMuted }]}>
+                    {formatDateDisplay(q.created_at)}
+                  </Text>
+                </View>
+                <View style={[styles.mobileMetaDot, { backgroundColor: colors.textMuted }]} />
+                <View style={styles.mobileMetaGroup}>
+                  <Ionicons name="sync-outline" size={12} color={ACCENT.violet} />
+                  <Text style={[styles.mobileMetaText, { color: colors.textMuted }]}>
+                    {formatDateDisplay(q.updated_at)}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.mobileActions}>
+                <TouchableOpacity
+                  style={[styles.mobileBtn, { backgroundColor: `${ACCENT.teal}15` }]}
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    onExport(q);
+                  }}
+                  disabled={exportingId === q.id}
+                  activeOpacity={0.7}
+                >
+                  {exportingId === q.id ? (
+                    <ActivityIndicator size="small" color={ACCENT.teal} />
+                  ) : (
+                    <>
+                      <Ionicons name="download-outline" size={16} color={ACCENT.teal} />
+                      <Text style={[styles.mobileBtnText, { color: ACCENT.teal }]}>Export</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.mobileBtn, { backgroundColor: `${ACCENT.rose}12` }]}
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    onDelete(q);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="trash-outline" size={16} color={ACCENT.rose} />
+                  <Text style={[styles.mobileBtnText, { color: ACCENT.rose }]}>Delete</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={[styles.cardAccent, { backgroundColor: statusConfig.gradient[0] }]} />
+            <View style={styles.desktopCompanyCell}>
+              <LinearGradient
+                colors={[`${ACCENT.teal}20`, `${ACCENT.violet}12`]}
+                style={styles.desktopCompanyInitial}
+              >
+                <Text style={[styles.desktopCompanyInitialText, { color: ACCENT.teal }]}>
+                  {getCompanyName(q.company_id).charAt(0).toUpperCase()}
+                </Text>
+              </LinearGradient>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {getCompanyName(q.company_id)}
+                </Text>
+                <View style={styles.contactRow}>
+                  <Ionicons name="person-outline" size={11} color={colors.textMuted} />
+                  <Text style={[styles.contactText, { color: colors.textMuted }]} numberOfLines={1}>
+                    {getContactName(q.contact_id)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <View style={{ flex: 1.2 }}>
+              <StatusBadge status={q.status} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.dateText, { color: colors.textSecondary }]}>
+                {formatDateDisplay(q.created_at)}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.dateText, { color: colors.textSecondary }]}>
+                {formatDateDisplay(q.updated_at)}
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'flex-end' }}>
+              <Text style={[styles.amountText, { color: colors.textPrimary }]}>
+                {formatQuoteAmount(q.total_amount, q.currency)}
+              </Text>
+            </View>
+            <View style={styles.actionButtons}>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: `${ACCENT.teal}12` }]}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  onExport(q);
+                }}
+                disabled={exportingId === q.id}
+                activeOpacity={0.8}
+              >
+                {exportingId === q.id ? (
+                  <ActivityIndicator size="small" color={ACCENT.teal} />
+                ) : (
+                  <Ionicons name="cloud-download-outline" size={18} color={ACCENT.teal} />
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: `${ACCENT.rose}10` }]}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  onDelete(q);
+                }}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="trash-outline" size={18} color={ACCENT.rose} />
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
+      </Pressable>
+    </FadeInUp>
+  );
 });
-
-

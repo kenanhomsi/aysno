@@ -12,8 +12,6 @@ interface ScreenShellProps {
 export default function ScreenShell({ children }: ScreenShellProps) {
   const { colors } = useTheme();
 
-  // Use full‑screen layout on all platforms and apply a consistent outer
-  // padding so text and cards never hug the screen edges.
   if (IS_WEB) {
     return (
       <View style={[styles.fullScreenContainer, { backgroundColor: colors.surface }]}>
@@ -22,9 +20,6 @@ export default function ScreenShell({ children }: ScreenShellProps) {
     );
   }
 
-  // Navigation headers and tab bars already handle safe areas.
-  // Keep only horizontal safe-area padding so there is no extra gap at the
-  // very top or above the bottom tab bar.
   return (
     <SafeAreaView
       edges={['left', 'right']}
@@ -44,4 +39,3 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
 });
-

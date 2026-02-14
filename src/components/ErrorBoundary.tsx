@@ -23,7 +23,6 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
-    // Log to console for debugging
     if (__DEV__) {
       console.error('Error details:', {
         error: error.toString(),
@@ -72,4 +71,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-

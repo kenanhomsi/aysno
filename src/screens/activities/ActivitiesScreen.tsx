@@ -1,22 +1,23 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, TextStyle, RefreshControl, Platform } from 'react-native';
+import React, { useState, useCallback, useMemo } from 'react';
+import { View, Text, FlatList, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, TextStyle, RefreshControl, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenShell from '../../components/ScreenShell';
 import FadeInUp from '../../components/FadeInUp';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../state/ThemeContext';
-import { useActivities } from '../../hooks/useActivities';
+import { useActivitiesQuery, useActivityTypesQuery } from '../../queries/activities/queries';
+import { useCreateActivity, useUpdateActivity, useDeleteActivity } from '../../queries/activities/mutations';
 import { useCompaniesQuery } from '../../queries/companies/queries';
 import { useContactsQuery } from '../../queries/contacts/queries';
 import { useAuth } from '../../hooks/useAuth';
 import { Activity, Company, Contact } from '../../types/database';
-import { useToast } from '../../context/ToastContext';
 import { useConfirmDeleteWithUndo } from '../../hooks/useConfirmDeleteWithUndo';
 import DatePickerField from '../../components/DatePickerField';
 import { ACCENT } from '../../styles/designSystem';
+import { PickerModal } from '../../components/PickerModal';
+import { styles } from './styles';
 
-// Skeleton Card Component
 const SkeletonCard = ({ colors }: { colors: any }) => (
   <View style={[styles.card, styles.mobileCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
     <View style={[styles.mobileCardAccent, { backgroundColor: colors.cardBorder }]} />
@@ -32,7 +33,6 @@ const SkeletonCard = ({ colors }: { colors: any }) => (
   </View>
 );
 
-// Status config
 const getStatusConfig = (status: string) => {
   const configs: Record<string, { bg: string; text: string; icon: string }> = {
     planned: { bg: `${ACCENT.sky}20`, text: ACCENT.sky, icon: 'time-outline' },
@@ -42,17 +42,96 @@ const getStatusConfig = (status: string) => {
   return configs[status] || configs.planned;
 };
 
+type ActivityRowProps = {
+  activity: Activity;
+  index: number;
+  colors: { cardBg: string; textPrimary: string; textMuted: string; textSecondary: string };
+  isAdmin: boolean;
+  getCompanyName: (id: string) => string;
+  getActivityTypeName: (id: number) => string;
+  onEdit: (activity: Activity) => void;
+  onDelete: (activity: Activity) => void;
+};
+
+const ActivityRow = React.memo(function ActivityRow({
+  activity: a,
+  index,
+  colors,
+  isAdmin,
+  getCompanyName,
+  getActivityTypeName,
+  onEdit,
+  onDelete,
+}: ActivityRowProps) {
+  const statusConfig = getStatusConfig(a.status);
+  return (
+    <FadeInUp delay={30 * Math.min(index, 8)}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.card,
+          styles.mobileCard,
+          { backgroundColor: colors.cardBg, borderColor: `${colors.textPrimary}08`, transform: [{ scale: pressed ? 0.985 : 1 }] },
+        ]}
+        onPress={() => onEdit(a)}
+      >
+        <View style={[styles.mobileCardAccent, { backgroundColor: ACCENT.amber }]} />
+        <View style={styles.mobileCardContent}>
+          <View style={styles.mobileCardRow}>
+            <LinearGradient colors={[`${ACCENT.amber}30`, `${ACCENT.violet}20`]} style={styles.mobileAvatar}>
+              <Ionicons name="pulse" size={20} color={ACCENT.amber} />
+            </LinearGradient>
+            <View style={styles.mobileInfo}>
+              <Text style={[styles.mobileName, { color: colors.textPrimary }]} numberOfLines={1}>{a.subject}</Text>
+              <View style={styles.mobileSubtitleRow}>
+                <Ionicons name="business-outline" size={10} color={colors.textMuted} />
+                <Text style={[styles.mobileSubtitle, { color: colors.textMuted }]} numberOfLines={1}>{getCompanyName(a.company_id)} • {getActivityTypeName(a.type_id)}</Text>
+              </View>
+            </View>
+            <View style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}>
+              <Ionicons name={statusConfig.icon as any} size={12} color={statusConfig.text} />
+              <Text style={[styles.statusBadgeText, { color: statusConfig.text }]}>{a.status}</Text>
+            </View>
+          </View>
+          {a.due_at && (
+            <View style={[styles.dueRow, { backgroundColor: `${colors.textPrimary}04` }]}>
+              <Ionicons name="calendar-outline" size={12} color={ACCENT.amber} />
+              <Text style={[styles.dueText, { color: colors.textSecondary }]}>Due: {new Date(a.due_at).toLocaleDateString()}</Text>
+            </View>
+          )}
+          {isAdmin && (
+            <View style={styles.mobileActions}>
+              <TouchableOpacity style={[styles.mobileBtn, { backgroundColor: `${ACCENT.rose}12` }]} onPress={(e) => { e.stopPropagation?.(); onDelete(a); }} activeOpacity={0.7}>
+                <Ionicons name="trash-outline" size={16} color={ACCENT.rose} />
+                <Text style={[styles.mobileBtnText, { color: ACCENT.rose }]}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </Pressable>
+    </FadeInUp>
+  );
+});
+
 export default function ActivitiesScreen() {
-  const { activities, activityTypes, loading, loadingMore, hasMore, totalCount, refetch: refetchActivities, fetchMore, createActivity, updateActivity, deleteActivity } = useActivities();
+  const { data: activitiesData, isLoading: loading, isFetchingNextPage: loadingMore, hasNextPage: hasMore, fetchNextPage, refetch: refetchActivities } = useActivitiesQuery();
+  const activities = useMemo(() => activitiesData?.pages.flatMap(page => page.data) ?? [], [activitiesData]);
+  const totalCount = activitiesData?.pages[0]?.count ?? null;
+
+  const { data: activityTypes = [] } = useActivityTypesQuery();
+  const createActivityMutation = useCreateActivity();
+  const updateActivityMutation = useUpdateActivity();
+  const deleteActivityMutation = useDeleteActivity();
+
   const { data: companiesData } = useCompaniesQuery();
   const companies = companiesData?.pages.flatMap(page => page.data) ?? [];
 
   const { data: contactsData } = useContactsQuery();
   const contacts = contactsData?.pages.flatMap(page => page.data) ?? [];
+  const companyById = useMemo(() => Object.fromEntries(companies.map((c: Company) => [c.id, c])), [companies]);
+  const contactById = useMemo(() => Object.fromEntries(contacts.map((c: Contact) => [c.id, c])), [contacts]);
+  const typeById = useMemo(() => Object.fromEntries(activityTypes.map((t) => [t.id, t])), [activityTypes]);
   const { user, appUser } = useAuth();
 
-  // React Query handles refetching automatically, no need for useFocusEffect
-  const { showError } = useToast();
   const { confirmDeleteWithUndo } = useConfirmDeleteWithUndo();
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -83,34 +162,21 @@ export default function ActivitiesScreen() {
   const endTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'left' : 'right' };
   const isAdmin = appUser?.role === 'admin' || appUser?.role === 'super-admin';
 
-  const getCompanyName = (companyId: string) => {
-    const company = companies.find((c: Company) => c.id === companyId);
-    return company?.name || '';
-  };
+  const getCompanyName = useCallback((companyId: string) => companyById[companyId]?.name ?? '', [companyById]);
+  const getContactName = useCallback((contactId: string) => {
+    const c = contactById[contactId];
+    return c ? `${c.first_name} ${c.last_name || ''}`.trim() : '';
+  }, [contactById]);
+  const getActivityTypeName = useCallback((typeId: number) => typeById[typeId]?.name ?? '', [typeById]);
+  const filteredContacts = useMemo(() => (form.company_id ? contacts.filter((c: Contact) => c.company_id === form.company_id) : []), [contacts, form.company_id]);
 
-  const getContactName = (contactId: string) => {
-    const contact = contacts.find((c: Contact) => c.id === contactId);
-    if (!contact) return '';
-    return `${contact.first_name} ${contact.last_name || ''}`.trim();
-  };
-
-  const getActivityTypeName = (typeId: number) => {
-    const type = activityTypes.find((t) => t.id === typeId);
-    return type?.name || '';
-  };
-
-  const getFilteredContacts = () => {
-    if (!form.company_id) return [];
-    return contacts.filter((c: Contact) => c.company_id === form.company_id);
-  };
-
-  const openAdd = () => {
+  const openAdd = useCallback(() => {
     setEditingId(null);
     setForm({ company_id: '', contact_id: '', type_id: '', subject: '', description: '', due_at: '', start_at: '', end_at: '', status: 'planned', outcome: '', assigned_to: '' });
     setModalVisible(true);
-  };
+  }, []);
 
-  const openEdit = (activity: Activity) => {
+  const openEdit = useCallback((activity: Activity) => {
     setEditingId(activity.id);
     setForm({
       company_id: activity.company_id || '',
@@ -126,7 +192,7 @@ export default function ActivitiesScreen() {
       assigned_to: activity.assigned_to || '',
     });
     setModalVisible(true);
-  };
+  }, []);
 
   const handleSave = async () => {
     if (!form.company_id.trim()) {
@@ -160,26 +226,19 @@ export default function ActivitiesScreen() {
       };
 
       if (editingId) {
-        const { error } = await updateActivity(editingId, data);
-        if (error) showError(error.message || 'Failed to update activity');
-        else setModalVisible(false);
+        await updateActivityMutation.mutateAsync({ id: editingId, updates: data });
       } else {
-        const { error } = await createActivity(data);
-        if (error) showError(error.message || 'Failed to create activity');
-        else setModalVisible(false);
+        await createActivityMutation.mutateAsync(data);
       }
-    } catch (error: any) {
-      showError(error.message || 'An error occurred');
+      setModalVisible(false);
+    } catch {
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = (activity: Activity) => {
-    if (!isAdmin) {
-      showError(t('common.notAuthorized') || 'Only administrators can delete items');
-      return;
-    }
+  const handleDelete = useCallback((activity: Activity) => {
+    if (!isAdmin) return;
 
     confirmDeleteWithUndo({
       confirmTitle: t('common.delete') || 'Delete',
@@ -188,8 +247,8 @@ export default function ActivitiesScreen() {
       confirmLabel: t('common.delete') || 'Delete',
       successMessage: t('activities.deleted') || 'Activity deleted',
       undoSuccessMessage: t('activities.restored') || 'Activity restored',
-      deleteAction: () => deleteActivity(activity.id),
-      restoreAction: () => createActivity({
+      deleteAction: () => deleteActivityMutation.mutateAsync(activity.id),
+      restoreAction: () => createActivityMutation.mutateAsync({
         company_id: activity.company_id,
         contact_id: activity.contact_id,
         type_id: activity.type_id,
@@ -204,16 +263,48 @@ export default function ActivitiesScreen() {
         created_by: activity.created_by || user?.id || null,
       }),
     });
-  };
+  }, [isAdmin, confirmDeleteWithUndo, t, deleteActivityMutation, createActivityMutation, user?.id]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refetchActivities()]);
+      await refetchActivities();
     } finally {
       setRefreshing(false);
     }
   };
+
+  const renderItem = useCallback(
+    ({ item, index }: { item: Activity; index: number }) => (
+      <ActivityRow
+        activity={item}
+        index={index}
+        colors={colors}
+        isAdmin={isAdmin}
+        getCompanyName={getCompanyName}
+        getActivityTypeName={getActivityTypeName}
+        onEdit={openEdit}
+        onDelete={handleDelete}
+      />
+    ),
+    [colors, isAdmin, getCompanyName, getActivityTypeName, openEdit, handleDelete]
+  );
+
+  const companyPickerOptions = useMemo(() => companies.map((c: Company) => ({ value: c.id, label: c.name })), [companies]);
+  const contactPickerOptions = useMemo(() => filteredContacts.map((c: Contact) => ({ value: c.id, label: `${c.first_name} ${c.last_name || ''}`.trim() })), [filteredContacts]);
+  const contactPickerFirstOption = useMemo(() => ({ value: '', label: t('common.none') || 'None (Optional)' }), [t]);
+  const typePickerOptions = useMemo(() => activityTypes.map((t) => ({ value: t.id.toString(), label: t.name })), [activityTypes]);
+  const pickerColors = useMemo(
+    () => ({
+      textPrimary: colors.textPrimary,
+      textMuted: colors.textMuted,
+      cardBg: colors.cardBg,
+      cardBorder: colors.cardBorder,
+      primary: colors.primary,
+      surface: colors.surface,
+    }),
+    [colors]
+  );
 
   return (
     <ScreenShell>
@@ -252,7 +343,7 @@ export default function ActivitiesScreen() {
         alwaysBounceVertical
         overScrollMode="always"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
-        onEndReached={() => { if (hasMore && !loadingMore && !loading) fetchMore(); }}
+        onEndReached={() => { if (hasMore && !loadingMore && !loading) fetchNextPage(); }}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={
           loading ? (
@@ -285,55 +376,7 @@ export default function ActivitiesScreen() {
           )
         }
         ListFooterComponent={loadingMore ? <View style={styles.footerLoader}><ActivityIndicator size="small" color={ACCENT.amber} /></View> : null}
-        renderItem={({ item: a, index }) => {
-          const statusConfig = getStatusConfig(a.status);
-          return (
-            <FadeInUp delay={30 * Math.min(index, 8)}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.card,
-                  styles.mobileCard,
-                  { backgroundColor: colors.cardBg, borderColor: `${colors.textPrimary}08`, transform: [{ scale: pressed ? 0.985 : 1 }] },
-                ]}
-                onPress={() => openEdit(a)}
-              >
-                <View style={[styles.mobileCardAccent, { backgroundColor: ACCENT.amber }]} />
-                <View style={styles.mobileCardContent}>
-                  <View style={styles.mobileCardRow}>
-                    <LinearGradient colors={[`${ACCENT.amber}30`, `${ACCENT.violet}20`]} style={styles.mobileAvatar}>
-                      <Ionicons name="pulse" size={20} color={ACCENT.amber} />
-                    </LinearGradient>
-                    <View style={styles.mobileInfo}>
-                      <Text style={[styles.mobileName, { color: colors.textPrimary }]} numberOfLines={1}>{a.subject}</Text>
-                      <View style={styles.mobileSubtitleRow}>
-                        <Ionicons name="business-outline" size={10} color={colors.textMuted} />
-                        <Text style={[styles.mobileSubtitle, { color: colors.textMuted }]} numberOfLines={1}>{getCompanyName(a.company_id)} • {getActivityTypeName(a.type_id)}</Text>
-                      </View>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}>
-                      <Ionicons name={statusConfig.icon as any} size={12} color={statusConfig.text} />
-                      <Text style={[styles.statusBadgeText, { color: statusConfig.text }]}>{a.status}</Text>
-                    </View>
-                  </View>
-                  {a.due_at && (
-                    <View style={[styles.dueRow, { backgroundColor: `${colors.textPrimary}04` }]}>
-                      <Ionicons name="calendar-outline" size={12} color={ACCENT.amber} />
-                      <Text style={[styles.dueText, { color: colors.textSecondary }]}>Due: {new Date(a.due_at).toLocaleDateString()}</Text>
-                    </View>
-                  )}
-                  {isAdmin && (
-                    <View style={styles.mobileActions}>
-                      <TouchableOpacity style={[styles.mobileBtn, { backgroundColor: `${ACCENT.rose}12` }]} onPress={(e) => { e.stopPropagation?.(); handleDelete(a); }} activeOpacity={0.7}>
-                        <Ionicons name="trash-outline" size={16} color={ACCENT.rose} />
-                        <Text style={[styles.mobileBtnText, { color: ACCENT.rose }]}>Delete</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                </View>
-              </Pressable>
-            </FadeInUp>
-          );
-        }}
+        renderItem={renderItem}
       />
 
       {/* Add/Edit Modal */}
@@ -359,7 +402,7 @@ export default function ActivitiesScreen() {
               <View style={styles.modalField}>
                 <Text style={[styles.modalLabel, { color: colors.textMuted }]}>{t('activities.modal.contact') || 'Contact'}</Text>
                 <TouchableOpacity style={[styles.modalInput, styles.dropdownButton, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]} onPress={() => { if (!form.company_id) { Alert.alert(t('common.error') || 'Error', t('activities.modal.selectCompanyFirst') || 'Please select a company first'); return; } setContactPickerVisible(true); }}>
-                  <Text style={[styles.dropdownText, { color: form.contact_id ? colors.textPrimary : colors.textMuted }]}>{!form.company_id ? 'Select company first' : form.contact_id ? getContactName(form.contact_id) : (t('activities.modal.contactPlaceholder') || 'Select Contact (Optional)')}</Text>
+                  <Text style={[styles.dropdownText, { color: form.contact_id ? colors.textPrimary : colors.textMuted }]}>{!form.company_id ? (t('activities.modal.selectCompanyFirst') || 'Select company first') : form.contact_id ? getContactName(form.contact_id) : (t('activities.modal.contactPlaceholder') || 'Select Contact (Optional)')}</Text>
                   <Ionicons name="chevron-down" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
               </View>
@@ -411,160 +454,37 @@ export default function ActivitiesScreen() {
         </View>
       </Modal>
 
-      {/* Company Picker Modal */}
-      <Modal transparent visible={companyPickerVisible} animationType="slide" onRequestClose={() => setCompanyPickerVisible(false)} presentationStyle="overFullScreen">
-        <View style={[styles.pickerBackdrop, { backgroundColor: isDark ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.5)' }]}>
-          <View style={[styles.pickerContainer, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-            <View style={[styles.pickerHeader, { borderBottomColor: colors.cardBorder }]}>
-              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>{t('activities.modal.company') || 'Select Company'}</Text>
-              <TouchableOpacity onPress={() => setCompanyPickerVisible(false)}><Ionicons name="close" size={24} color={colors.textMuted} /></TouchableOpacity>
-            </View>
-            <ScrollView style={styles.pickerList}>
-              {companies.length === 0 ? (
-                <View style={styles.pickerEmpty}><Text style={[styles.pickerEmptyText, { color: colors.textMuted }]}>{t('companies.noCompanies') || 'No companies available'}</Text></View>
-              ) : (
-                companies.map((company: Company) => (
-                  <TouchableOpacity key={company.id} style={[styles.pickerItem, { borderBottomColor: colors.cardBorder }, form.company_id === company.id && { backgroundColor: `${ACCENT.amber}10` }]} onPress={() => { setForm((f) => ({ ...f, company_id: company.id, contact_id: '' })); setCompanyPickerVisible(false); }}>
-                    <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>{company.name}</Text>
-                    {form.company_id === company.id && <Ionicons name="checkmark" size={20} color={ACCENT.amber} />}
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Contact Picker Modal */}
-      <Modal transparent visible={contactPickerVisible} animationType="slide" onRequestClose={() => setContactPickerVisible(false)} presentationStyle="overFullScreen">
-        <View style={[styles.pickerBackdrop, { backgroundColor: isDark ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.5)' }]}>
-          <View style={[styles.pickerContainer, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-            <View style={[styles.pickerHeader, { borderBottomColor: colors.cardBorder }]}>
-              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>{t('activities.modal.contact') || 'Select Contact'}</Text>
-              <TouchableOpacity onPress={() => setContactPickerVisible(false)}><Ionicons name="close" size={24} color={colors.textMuted} /></TouchableOpacity>
-            </View>
-            <ScrollView style={styles.pickerList}>
-              <TouchableOpacity style={[styles.pickerItem, { borderBottomColor: colors.cardBorder }, !form.contact_id && { backgroundColor: `${ACCENT.amber}10` }]} onPress={() => { setForm((f) => ({ ...f, contact_id: '' })); setContactPickerVisible(false); }}>
-                <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>{t('common.none') || 'None (Optional)'}</Text>
-                {!form.contact_id && <Ionicons name="checkmark" size={20} color={ACCENT.amber} />}
-              </TouchableOpacity>
-              {getFilteredContacts().length === 0 ? (
-                <View style={styles.pickerEmpty}><Text style={[styles.pickerEmptyText, { color: colors.textMuted }]}>{t('contacts.noContacts') || 'No contacts available for this company'}</Text></View>
-              ) : (
-                getFilteredContacts().map((contact: Contact) => (
-                  <TouchableOpacity key={contact.id} style={[styles.pickerItem, { borderBottomColor: colors.cardBorder }, form.contact_id === contact.id && { backgroundColor: `${ACCENT.amber}10` }]} onPress={() => { setForm((f) => ({ ...f, contact_id: contact.id })); setContactPickerVisible(false); }}>
-                    <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>{`${contact.first_name} ${contact.last_name || ''}`.trim()}</Text>
-                    {form.contact_id === contact.id && <Ionicons name="checkmark" size={20} color={ACCENT.amber} />}
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Activity Type Picker Modal */}
-      <Modal transparent visible={typePickerVisible} animationType="slide" onRequestClose={() => setTypePickerVisible(false)} presentationStyle="overFullScreen">
-        <View style={[styles.pickerBackdrop, { backgroundColor: isDark ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.5)' }]}>
-          <View style={[styles.pickerContainer, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-            <View style={[styles.pickerHeader, { borderBottomColor: colors.cardBorder }]}>
-              <Text style={[styles.pickerTitle, { color: colors.textPrimary }]}>{t('activities.modal.type') || 'Select Activity Type'}</Text>
-              <TouchableOpacity onPress={() => setTypePickerVisible(false)}><Ionicons name="close" size={24} color={colors.textMuted} /></TouchableOpacity>
-            </View>
-            <ScrollView style={styles.pickerList}>
-              {activityTypes.length === 0 ? (
-                <View style={styles.pickerEmpty}><Text style={[styles.pickerEmptyText, { color: colors.textMuted }]}>{t('activities.noTypes') || 'No activity types available'}</Text></View>
-              ) : (
-                activityTypes.map((type) => (
-                  <TouchableOpacity key={type.id} style={[styles.pickerItem, { borderBottomColor: colors.cardBorder }, form.type_id === type.id.toString() && { backgroundColor: `${ACCENT.amber}10` }]} onPress={() => { setForm((f) => ({ ...f, type_id: type.id.toString() })); setTypePickerVisible(false); }}>
-                    <Text style={[styles.pickerItemText, { color: colors.textPrimary }]}>{type.name}</Text>
-                    {form.type_id === type.id.toString() && <Ionicons name="checkmark" size={20} color={ACCENT.amber} />}
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <PickerModal<string>
+        visible={companyPickerVisible}
+        onClose={() => setCompanyPickerVisible(false)}
+        title={t('activities.modal.company') || 'Select Company'}
+        options={companyPickerOptions}
+        selectedValue={form.company_id || null}
+        onSelect={(id) => { setForm((f) => ({ ...f, company_id: id, contact_id: '' })); setCompanyPickerVisible(false); }}
+        emptyMessage={t('companies.noCompanies') || 'No companies available'}
+        colors={pickerColors}
+      />
+      <PickerModal<string>
+        visible={contactPickerVisible}
+        onClose={() => setContactPickerVisible(false)}
+        title={t('activities.modal.contact') || 'Select Contact'}
+        options={contactPickerOptions}
+        selectedValue={form.contact_id || null}
+        onSelect={(id) => setForm((f) => ({ ...f, contact_id: id }))}
+        emptyMessage={t('contacts.noContacts') || 'No contacts available for this company'}
+        firstOption={contactPickerFirstOption}
+        colors={pickerColors}
+      />
+      <PickerModal<string>
+        visible={typePickerVisible}
+        onClose={() => setTypePickerVisible(false)}
+        title={t('activities.modal.type') || 'Select Activity Type'}
+        options={typePickerOptions}
+        selectedValue={form.type_id || null}
+        onSelect={(id) => setForm((f) => ({ ...f, type_id: id }))}
+        emptyMessage={t('activities.noTypes') || 'No activity types available'}
+        colors={pickerColors}
+      />
     </ScreenShell>
   );
 }
-
-const styles = StyleSheet.create({
-  header: { marginBottom: 10, paddingHorizontal: 16 },
-  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerIconWrapper: { position: 'relative' },
-  headerIconGradient: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  headerIconGlow: { position: 'absolute', top: 4, left: 4, right: 4, bottom: -4, borderRadius: 12, opacity: 0.25, zIndex: -1 },
-  headerTitleContainer: { gap: 1 },
-  headerSubtitle: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  onlineDot: { width: 5, height: 5, borderRadius: 3 },
-  title: { fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
-  count: { fontSize: 12, fontWeight: '500' },
-  addButton: { borderRadius: 12, overflow: 'hidden', ...Platform.select({ ios: { shadowColor: '#f59e0b', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6 }, android: { elevation: 3 } }) },
-  addButtonGradient: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 12, paddingRight: 14, paddingVertical: 10 },
-  addButtonIcon: { width: 22, height: 22, borderRadius: 7, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  addButtonText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
-  listContent: { paddingBottom: 24, paddingHorizontal: 16, gap: 10 },
-  emptyScrollContent: { flexGrow: 1, justifyContent: 'center' },
-  card: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, paddingLeft: 0, paddingRight: 16, paddingVertical: 14, borderWidth: 1, overflow: 'hidden', ...Platform.select({ ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 12 }, android: { elevation: 3 } }) },
-  mobileCard: { flexDirection: 'column', padding: 0, borderRadius: 16, overflow: 'hidden' },
-  mobileCardAccent: { height: 3, width: '100%' },
-  mobileCardContent: { padding: 14, gap: 12 },
-  mobileCardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  mobileAvatar: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  mobileInfo: { flex: 1, gap: 3 },
-  mobileName: { fontSize: 15, fontWeight: '700', letterSpacing: -0.3 },
-  mobileSubtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  mobileSubtitle: { fontSize: 12, fontWeight: '500' },
-  dueRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8 },
-  dueText: { fontSize: 13, fontWeight: '500' },
-  mobileActions: { flexDirection: 'row', gap: 8 },
-  mobileBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10 },
-  mobileBtnText: { fontSize: 13, fontWeight: '600' },
-  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
-  statusBadgeText: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
-  skeletonContainer: { paddingHorizontal: 0, gap: 12 },
-  emptyContainer: { flex: 1, paddingHorizontal: 20, justifyContent: 'center', alignItems: 'center' },
-  emptyStateCard: { width: '100%', maxWidth: 360, padding: 32, borderRadius: 24, borderWidth: 1, alignItems: 'center', overflow: 'hidden' },
-  emptyDecoration: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  emptyDecoCircle1: { position: 'absolute', width: 200, height: 200, borderRadius: 100, top: -60, right: -60 },
-  emptyDecoCircle2: { position: 'absolute', width: 140, height: 140, borderRadius: 70, bottom: -40, left: -40 },
-  emptyIconWrapper: { position: 'relative', marginBottom: 24 },
-  emptyIconGradient: { width: 80, height: 80, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  emptyIconRing: { position: 'absolute', top: -8, left: -8, right: -8, bottom: -8, borderRadius: 32, borderWidth: 2, borderStyle: 'dashed' },
-  emptyTitle: { fontSize: 20, fontWeight: '800', marginBottom: 8, textAlign: 'center', letterSpacing: -0.3 },
-  emptyText: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 24 },
-  emptyStateButton: { borderRadius: 14, overflow: 'hidden', ...Platform.select({ ios: { shadowColor: '#f59e0b', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8 }, android: { elevation: 4 } }) },
-  emptyStateButtonGradient: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingVertical: 14 },
-  emptyStateButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
-  footerLoader: { paddingVertical: 16, alignItems: 'center' },
-  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  modalCard: { width: '90%', maxWidth: 400, maxHeight: '85%', borderRadius: 24, padding: 20, borderWidth: 1 },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
-  modalCloseButton: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  modalScrollView: { maxHeight: 500 },
-  modalField: { marginBottom: 16 },
-  modalLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.3 },
-  modalInput: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  textArea: { minHeight: 100, textAlignVertical: 'top' },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 20, gap: 10 },
-  modalButton: { borderRadius: 12, overflow: 'hidden' },
-  modalButtonSecondary: { borderWidth: 1, paddingHorizontal: 20, paddingVertical: 12 },
-  modalButtonSecondaryText: { fontSize: 14, fontWeight: '600' },
-  modalButtonPrimaryGradient: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  modalButtonPrimaryText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  dropdownButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 10 },
-  dropdownText: { flex: 1, fontSize: 13 },
-  pickerBackdrop: { flex: 1, justifyContent: 'flex-end' },
-  pickerContainer: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, maxHeight: '70%' },
-  pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1 },
-  pickerTitle: { fontSize: 18, fontWeight: '700' },
-  pickerList: { maxHeight: 400 },
-  pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  pickerItemText: { fontSize: 15, fontWeight: '500' },
-  pickerEmpty: { padding: 40, alignItems: 'center' },
-  pickerEmptyText: { fontSize: 14 },
-});

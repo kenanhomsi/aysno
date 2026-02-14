@@ -1,37 +1,27 @@
 import { QueryFilters } from './types/api';
 import { normalizeFilters } from './utils/normalizeFilters';
 
-/**
- * Centralized query key factory for React Query
- * Ensures consistent cache key structure across the app
- * 
- * Note: List query keys use normalized filters to ensure cache stability
- * even when filter objects are recreated with the same values.
- */
 export const queryKeys = {
-  // Companies
   companies: {
     all: ['companies'] as const,
     lists: () => [...queryKeys.companies.all, 'list'] as const,
     list: (filters?: QueryFilters) => {
       const normalized = normalizeFilters(filters);
-      return normalized 
+      return normalized
         ? [...queryKeys.companies.lists(), normalized] as const
         : queryKeys.companies.lists();
     },
     details: () => [...queryKeys.companies.all, 'detail'] as const,
     detail: (id: string) => [...queryKeys.companies.details(), id] as const,
-    // For map view - only location data
     map: () => [...queryKeys.companies.all, 'map'] as const,
   },
 
-  // Contacts
   contacts: {
     all: ['contacts'] as const,
     lists: () => [...queryKeys.contacts.all, 'list'] as const,
     list: (filters?: QueryFilters) => {
       const normalized = normalizeFilters(filters);
-      return normalized 
+      return normalized
         ? [...queryKeys.contacts.lists(), normalized] as const
         : queryKeys.contacts.lists();
     },
@@ -40,13 +30,12 @@ export const queryKeys = {
     byCompany: (companyId: string) => [...queryKeys.contacts.all, 'company', companyId] as const,
   },
 
-  // Products
   products: {
     all: ['products'] as const,
     lists: () => [...queryKeys.products.all, 'list'] as const,
     list: (filters?: QueryFilters) => {
       const normalized = normalizeFilters(filters);
-      return normalized 
+      return normalized
         ? [...queryKeys.products.lists(), normalized] as const
         : queryKeys.products.lists();
     },
@@ -55,13 +44,12 @@ export const queryKeys = {
     categories: () => [...queryKeys.products.all, 'categories'] as const,
   },
 
-  // Quotes
   quotes: {
     all: ['quotes'] as const,
     lists: () => [...queryKeys.quotes.all, 'list'] as const,
     list: (filters?: QueryFilters) => {
       const normalized = normalizeFilters(filters);
-      return normalized 
+      return normalized
         ? [...queryKeys.quotes.lists(), normalized] as const
         : queryKeys.quotes.lists();
     },
@@ -70,7 +58,12 @@ export const queryKeys = {
     items: (quoteId: string) => [...queryKeys.quotes.detail(quoteId), 'items'] as const,
   },
 
-  // Users
+  invoices: {
+    all: ['invoices'] as const,
+    lists: () => [...queryKeys.invoices.all, 'list'] as const,
+    list: () => queryKeys.invoices.lists(),
+  },
+
   users: {
     all: ['users'] as const,
     lists: () => [...queryKeys.users.all, 'list'] as const,
@@ -79,16 +72,31 @@ export const queryKeys = {
     detail: (id: string) => [...queryKeys.users.details(), id] as const,
   },
 
-  // Dashboard
   dashboard: {
     all: ['dashboard'] as const,
     stats: () => [...queryKeys.dashboard.all, 'stats'] as const,
   },
 
-  // Activity Events
   activityEvents: {
     all: ['activityEvents'] as const,
     lists: () => [...queryKeys.activityEvents.all, 'list'] as const,
     list: () => queryKeys.activityEvents.lists(),
+  },
+
+  activities: {
+    all: ['activities'] as const,
+    lists: () => [...queryKeys.activities.all, 'list'] as const,
+    list: () => queryKeys.activities.lists(),
+    types: () => [...queryKeys.activities.all, 'types'] as const,
+  },
+
+  auditLogs: {
+    all: ['auditLogs'] as const,
+    lists: () => [...queryKeys.auditLogs.all, 'list'] as const,
+    list: (filters?: Record<string, any>) => {
+      return filters
+        ? [...queryKeys.auditLogs.lists(), filters] as const
+        : queryKeys.auditLogs.lists();
+    },
   },
 };

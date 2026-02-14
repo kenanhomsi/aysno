@@ -75,7 +75,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         const totalFetched = allNotifications.length;
         setHasMore(newNotifications.length === PAGE_SIZE && totalFetched < newCount);
 
-        // Update unread count after fetching notifications
         const allUnreadCount = allNotifications.filter((n) => !n.read_at).length;
         setUnreadCount(allUnreadCount);
 
@@ -105,7 +104,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, [user?.id, offset, queryFn, showError]);
 
-  // Fetch only unread count initially for the badge
   const fetchUnreadCount = useCallback(async () => {
     if (!isSupabaseConfigured || !user?.id) return;
 
@@ -146,12 +144,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       const read_at = new Date().toISOString();
       await supabase.from('notification').update({ read_at }).eq('id', id);
 
-      // Optimistically update local state
       setNotifications(prev =>
         prev.map(n => n.id === id ? { ...n, read_at } : n)
       );
 
-      // Refetch to ensure consistency
       await refetch();
     } catch (err) {
       console.error('Error marking notification as read:', err);
@@ -165,19 +161,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       const read_at = new Date().toISOString();
       await supabase.from('notification').update({ read_at }).eq('user_id', user.id).is('read_at', null);
 
-      // Optimistically update local state
       setNotifications(prev =>
         prev.map(n => ({ ...n, read_at: n.read_at || read_at }))
       );
 
-      // Refetch to ensure consistency
       await refetch();
     } catch (err) {
       console.error('Error marking all notifications as read:', err);
     }
   }, [user?.id, refetch]);
 
-  // Initial fetch: only unread count for badge, not full list
   useEffect(() => {
     if (user?.id) {
       fetchUnreadCount();
@@ -188,7 +181,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, [user?.id, fetchUnreadCount]);
 
-  // Realtime subscribe to notifications
   useEffect(() => {
     if (!isSupabaseConfigured || !user?.id) return;
 
@@ -198,7 +190,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notification', filter: `user_id=eq.${user.id}` },
         () => {
-          // Update unread count when realtime event occurs
           fetchUnreadCount();
         }
       )

@@ -1,0 +1,17 @@
+export const customersModalStyles = {
+  absoluteFill: { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center' as const, alignItems: 'center' as const, padding: 20 },
+  modalCard: { width: '100%' as const, maxWidth: 400, borderRadius: 24, padding: 24, borderWidth: 1 },
+  modalHeader: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const, marginBottom: 20 },
+  modalTitle: { fontSize: 22, fontWeight: '800' as const, letterSpacing: -0.5 },
+  closeButton: { padding: 4 },
+  modalField: { marginBottom: 16 },
+  modalLabel: { fontSize: 13, fontWeight: '600' as const, marginBottom: 8 },
+  modalInput: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15 },
+  modalActions: { flexDirection: 'row' as const, justifyContent: 'flex-end' as const, marginTop: 8, gap: 12 },
+  modalButton: { paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, minWidth: 100, alignItems: 'center' as const },
+  modalButtonSecondary: { borderWidth: 1 },
+  modalButtonSecondaryText: { fontSize: 14, fontWeight: '700' as const },
+  modalButtonPrimary: {},
+  modalButtonPrimaryText: { color: '#ffffff', fontSize: 14, fontWeight: '700' as const },
+};

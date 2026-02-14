@@ -53,14 +53,13 @@ export function useUsers() {
       }
 
       setTotalCount(newCount);
-      
-      // Check if there's more data to load
+
       const totalFetched = reset ? newUsers.length : users.length + newUsers.length;
       setHasMore(newUsers.length === PAGE_SIZE && totalFetched < newCount);
     } catch (err) {
       const error = err instanceof Error ? err : new Error('Failed to fetch users');
       setError(error);
-      
+
       const message = getErrorMessage(error);
       if (isRetryableError(error)) {
         showError('انقطع الاتصال، يرجى المحاولة مرة أخرى');
@@ -73,12 +72,11 @@ export function useUsers() {
     }
   }, [offset, showError]);
 
-  // Initial fetch
   useEffect(() => {
     setOffset(0);
     setHasMore(true);
     fetchUsers(true);
-  }, []); // Only on mount
+  }, []);
 
   const updateUser = useCallback(
     async (id: string, updates: Partial<Omit<AppUser, 'id' | 'created_at'>>) => {
@@ -101,7 +99,6 @@ export function useUsers() {
           return { data: null, error };
         }
 
-        // Refetch users
         setOffset(0);
         await fetchUsers(true);
 

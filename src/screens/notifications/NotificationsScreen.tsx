@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Platform, Animated, ActivityIndicator } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useFocusEffect } from '@react-navigation/native';
 import ScreenShell from '../../components/ScreenShell';
 import { useTheme } from '../../state/ThemeContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { Ionicons } from '@expo/vector-icons';
 
-// Helper to get icon and color based on notification type
 const getNotificationIcon = (type: string): keyof typeof Ionicons.glyphMap => {
   if (type.includes('contact')) return 'person-circle';
   if (type.includes('company')) return 'business';
@@ -18,7 +16,6 @@ const getNotificationIcon = (type: string): keyof typeof Ionicons.glyphMap => {
 };
 
 const getNotificationColor = (type: string, isDark: boolean) => {
-  // Better colors for both light and dark modes
   if (type.includes('contact')) return isDark ? '#34d399' : '#10b981';
   if (type.includes('company')) return isDark ? '#60a5fa' : '#3b82f6';
   if (type.includes('opportunity')) return isDark ? '#fbbf24' : '#f59e0b';
@@ -32,12 +29,6 @@ export default function NotificationsScreen() {
   const { notifications, unreadCount, loading, loadingMore, hasMore, markAllRead, markRead, fetchMore, refetch } = useNotifications();
   const { t } = useTranslation();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
-
-  // useFocusEffect(
-  //   React.useCallback(() => {
-  //     refetch();
-  //   }, [refetch])
-  // );
 
   const formatTimeAgo = (date: string) => {
     const now = new Date();
@@ -88,7 +79,6 @@ export default function NotificationsScreen() {
 
   const groups = groupNotificationsByDate(filteredNotifications);
 
-  // Flatten groups into items with section headers
   type FlatItem = { type: 'header'; title: string } | { type: 'notification'; notification: typeof notifications[0] };
   const flatItems: FlatItem[] = [];
   groups.forEach((group) => {
@@ -381,9 +371,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  filterTabActive: {
-    // Border color set dynamically
-  },
+  filterTabActive: {},
   filterText: {
     fontSize: 14,
     fontWeight: '700',

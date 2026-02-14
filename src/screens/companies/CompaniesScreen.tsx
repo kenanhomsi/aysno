@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, TextStyle, RefreshControl, Platform } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { View, Text, FlatList, ScrollView, Modal, TextInput, TouchableOpacity, Pressable, ActivityIndicator, Alert, TextStyle, RefreshControl, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenShell from '../../components/ScreenShell';
@@ -21,7 +21,8 @@ import { useResponsive } from '../../utils/responsive';
 import UserMultiSelectModal from '../../components/UserMultiSelectModal';
 import { supabase, isSupabaseConfigured } from '../../utils/supabase';
 import { ACCENT, sharedStyles, getInitial } from '../../styles/designSystem';
-// Size badge config
+import { styles } from './styles';
+
 const getSizeConfig = (size: string | null) => {
   const configs: Record<string, { bg: string; text: string; label: string }> = {
     large: { bg: `${ACCENT.emerald}20`, text: ACCENT.emerald, label: 'Large' },
@@ -31,7 +32,6 @@ const getSizeConfig = (size: string | null) => {
   return configs[size || ''] || { bg: `${ACCENT.slate}20`, text: ACCENT.slate, label: size || '-' };
 };
 
-// Skeleton Card Component
 const SkeletonCard = ({ colors }: { colors: any }) => (
   <View style={[styles.card, styles.mobileCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
     <View style={[styles.mobileCardAccent, { backgroundColor: colors.cardBorder }]} />
@@ -47,6 +47,160 @@ const SkeletonCard = ({ colors }: { colors: any }) => (
     </View>
   </View>
 );
+
+type CompanyRowProps = {
+  company: Company;
+  index: number;
+  colors: { cardBg: string; textPrimary: string; textMuted: string; textSecondary: string; cardBorder?: string };
+  isSmallScreen: boolean;
+  isRTL: boolean;
+  isAdmin: boolean;
+  onEdit: (company: Company) => void;
+  onDelete: (company: Company) => void;
+  startTextAlign: TextStyle;
+};
+
+const CompanyRow = React.memo(function CompanyRow({
+  company: c,
+  index,
+  colors,
+  isSmallScreen,
+  isRTL,
+  isAdmin,
+  onEdit,
+  onDelete,
+  startTextAlign,
+}: CompanyRowProps) {
+  const sizeConfig = getSizeConfig(c.size_label);
+  return (
+    <FadeInUp delay={30 * Math.min(index, 8)}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.card,
+          isSmallScreen && styles.mobileCard,
+          !isSmallScreen && isRTL && { flexDirection: 'row-reverse' },
+          {
+            backgroundColor: colors.cardBg,
+            borderColor: `${colors.textPrimary}08`,
+            transform: [{ scale: pressed ? 0.985 : 1 }],
+          },
+        ]}
+        onPress={() => onEdit(c)}
+      >
+        {isSmallScreen ? (
+          <>
+            <View style={[styles.mobileCardAccent, { backgroundColor: ACCENT.teal }]} />
+            <View style={styles.mobileCardContent}>
+              <View style={styles.mobileCardRow}>
+                <LinearGradient
+                  colors={[`${ACCENT.teal}30`, `${ACCENT.violet}20`]}
+                  style={styles.mobileAvatar}
+                >
+                  <Text style={[styles.mobileAvatarText, { color: ACCENT.teal }]}>
+                    {getInitial(c.name)}
+                  </Text>
+                </LinearGradient>
+                <View style={styles.mobileInfo}>
+                  <Text style={[styles.mobileName, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {c.name}
+                  </Text>
+                  <View style={styles.mobileSubtitleRow}>
+                    <Ionicons name="location-outline" size={10} color={colors.textMuted} />
+                    <Text style={[styles.mobileSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
+                      {c.country || c.city || '-'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={[styles.sizeBadge, { backgroundColor: sizeConfig.bg }]}>
+                  <Text style={[styles.sizeBadgeText, { color: sizeConfig.text }]}>
+                    {sizeConfig.label}
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.mobileMeta, { borderTopColor: `${colors.textPrimary}08` }]}>
+                <View style={styles.mobileMetaGroup}>
+                  <Ionicons name="calendar-outline" size={12} color={ACCENT.teal} />
+                  <Text style={[styles.mobileMetaText, { color: colors.textMuted }]}>
+                    {formatDateDisplay(c.created_at)}
+                  </Text>
+                </View>
+                <View style={[styles.mobileMetaDot, { backgroundColor: colors.textMuted }]} />
+                <View style={styles.mobileMetaGroup}>
+                  <Ionicons name="sync-outline" size={12} color={ACCENT.violet} />
+                  <Text style={[styles.mobileMetaText, { color: colors.textMuted }]}>
+                    {formatDateDisplay(c.updated_at)}
+                  </Text>
+                </View>
+              </View>
+              {isAdmin && (
+                <View style={styles.mobileActions}>
+                  <TouchableOpacity
+                    style={[styles.mobileBtn, { backgroundColor: `${ACCENT.rose}12` }]}
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      onDelete(c);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={ACCENT.rose} />
+                    <Text style={[styles.mobileBtnText, { color: ACCENT.rose }]}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={[styles.cardAccent, { backgroundColor: ACCENT.teal }]} />
+            <View style={[styles.desktopCompanyCell, isRTL && { flexDirection: 'row-reverse' }]}>
+              <LinearGradient
+                colors={[`${ACCENT.teal}20`, `${ACCENT.violet}12`]}
+                style={styles.desktopAvatar}
+              >
+                <Text style={[styles.desktopAvatarText, { color: ACCENT.teal }]}>
+                  {getInitial(c.name)}
+                </Text>
+              </LinearGradient>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.name, { color: colors.textPrimary }, startTextAlign]} numberOfLines={1}>
+                  {c.name}
+                </Text>
+                <Text style={[styles.meta, { color: colors.textMuted }, startTextAlign]}>
+                  {c.country || '-'}
+                </Text>
+              </View>
+            </View>
+            <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+              <Text style={[styles.dateText, { color: colors.textSecondary }, startTextAlign]}>
+                {formatDateDisplay(c.created_at)}
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+              <Text style={[styles.dateText, { color: colors.textSecondary }, startTextAlign]}>
+                {formatDateDisplay(c.updated_at)}
+              </Text>
+            </View>
+            <View style={[styles.actionCell, { justifyContent: isRTL ? 'flex-start' : 'flex-end' }]}>
+              <View style={[styles.sizeBadge, { backgroundColor: sizeConfig.bg }]}>
+                <Text style={[styles.sizeBadgeText, { color: sizeConfig.text }]}>
+                  {sizeConfig.label}
+                </Text>
+              </View>
+              {isAdmin && (
+                <TouchableOpacity
+                  onPress={() => onDelete(c)}
+                  style={[styles.iconButton, { backgroundColor: `${ACCENT.rose}10` }]}
+                >
+                  <Ionicons name="trash-outline" size={16} color={ACCENT.rose} />
+                </TouchableOpacity>
+              )}
+            </View>
+          </>
+        )}
+      </Pressable>
+    </FadeInUp>
+  );
+});
 
 export default function CompaniesScreen() {
   const [filters, setFilters] = useState<TableFilterState>({
@@ -65,7 +219,6 @@ export default function CompaniesScreen() {
     refetch
   } = useCompaniesQuery(filters);
 
-  // Flatten pages from infinite query
   const companies = companiesData?.pages.flatMap(page => page.data) ?? [];
   const totalCount = companiesData?.pages[0]?.count ?? null;
   const loading = isLoading;
@@ -83,8 +236,6 @@ export default function CompaniesScreen() {
   const { user, appUser } = useAuth();
   const { showError } = useToast();
   const lastErrorMessageRef = useRef<string | null>(null);
-
-  // React Query handles refetching automatically, no need for useFocusEffect
 
   useEffect(() => {
     const msg = (companiesError as any)?.message as string | undefined;
@@ -126,13 +277,20 @@ export default function CompaniesScreen() {
   const endTextAlign: TextStyle = { ...baseTextDirection, textAlign: isRTL ? 'left' : 'right' };
   const isAdmin = appUser?.role === 'admin' || appUser?.role === 'super-admin';
   const isDataEntry = appUser?.role === 'data_entry';
+
+  const companyById = useMemo(() => new Map(companies.map((c: Company) => [c.id, c])), [companies]);
+  const editingCompany = useMemo(
+    () => (editingId ? companies.find((c: Company) => c.id === editingId) ?? null : null),
+    [companies, editingId]
+  );
   const canManageVisibility =
     (!editingId && isDataEntry) ||
-    (editingId && (isAdmin || isDataEntry || companies.find((c: Company) => c.id === editingId)?.owner_id === user?.id));
+    (!!editingId && (isAdmin || isDataEntry || editingCompany?.owner_id === user?.id));
+
   const sizeOptions = ['large', 'medium', 'small'];
   const activeFilterCount = [filters.search.trim() !== '', filters.fromDate !== '', filters.toDate !== ''].filter(Boolean).length;
 
-  const fetchCompanyViewers = async (companyId: string) => {
+  const fetchCompanyViewers = useCallback(async (companyId: string) => {
     if (!isSupabaseConfigured) return;
     try {
       const { data, error } = await supabase
@@ -140,18 +298,15 @@ export default function CompaniesScreen() {
         .select('user_id')
         .eq('company_id', companyId);
 
-      if (error) {
-        console.error('Error fetching company viewers:', error);
-        return;
-      }
+      if (error) return;
 
       setSelectedUserIds(data?.map((v) => v.user_id) || []);
-    } catch (err) {
-      console.error('Error fetching company viewers:', err);
+    } catch {
+      
     }
-  };
+  }, []);
 
-  const openAdd = () => {
+  const openAdd = useCallback(() => {
     setEditingId(null);
     setSelectedUserIds([]);
     setForm({
@@ -170,9 +325,9 @@ export default function CompaniesScreen() {
       longitude: null,
     });
     setModalVisible(true);
-  };
+  }, []);
 
-  const openEdit = async (company: Company) => {
+  const openEdit = useCallback(async (company: Company) => {
     setEditingId(company.id);
     setForm({
       name: company.name,
@@ -191,7 +346,7 @@ export default function CompaniesScreen() {
     });
     await fetchCompanyViewers(company.id);
     setModalVisible(true);
-  };
+  }, [fetchCompanyViewers]);
 
   const handleSave = async () => {
     if (!form.name.trim()) {
@@ -216,8 +371,8 @@ export default function CompaniesScreen() {
               latitude = geocodeResult.latitude;
               longitude = geocodeResult.longitude;
             }
-          } catch (geocodeError) {
-            console.error('Geocoding error:', geocodeError);
+          } catch {
+            
           }
         }
       }
@@ -260,11 +415,10 @@ export default function CompaniesScreen() {
           });
 
           if (rpcError) {
-            console.error('Error setting company viewers:', rpcError);
             showError('Company saved but failed to update visibility settings');
           }
-        } catch (rpcErr) {
-          console.error('Error calling set_company_viewers:', rpcErr);
+        } catch {
+          
         }
       }
 
@@ -272,12 +426,11 @@ export default function CompaniesScreen() {
       setSelectedUserIds([]);
       setForm({ name: '', industry: '', size_label: '', country: '', website: '', phone: '', email: '', city: '', address: '', status: 'prospect', source: '', latitude: null, longitude: null });
     } catch (error: any) {
-      console.error('Unexpected error in handleSave:', error);
       showError(error?.message || 'An unexpected error occurred');
     }
   };
 
-  const handleDelete = (company: Company) => {
+  const handleDelete = useCallback((company: Company) => {
     if (!isAdmin) {
       showError(t('common.notAuthorized') || 'Only administrators can delete items');
       return;
@@ -316,7 +469,7 @@ export default function CompaniesScreen() {
         return { error: null };
       },
     });
-  };
+  }, [isAdmin, confirmDeleteWithUndo, t, deleteCompanyMutation, createCompanyMutation, user?.id]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -336,9 +489,26 @@ export default function CompaniesScreen() {
     setFilters(cleared);
   };
 
+  const renderItem = useCallback(
+    ({ item, index }: { item: Company; index: number }) => (
+      <CompanyRow
+        company={item}
+        index={index}
+        colors={colors}
+        isSmallScreen={isSmallScreen}
+        isRTL={isRTL}
+        isAdmin={isAdmin}
+        onEdit={openEdit}
+        onDelete={handleDelete}
+        startTextAlign={startTextAlign}
+      />
+    ),
+    [colors, isSmallScreen, isRTL, isAdmin, openEdit, handleDelete, startTextAlign]
+  );
+
   return (
     <ScreenShell>
-      {/* Header */}
+      
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={[styles.headerTitleRow, isRTL && { flexDirection: 'row-reverse' }]}>
@@ -403,7 +573,6 @@ export default function CompaniesScreen() {
         </View>
       </View>
 
-      {/* Filter */}
       {shouldUseMobileFilter ? (
         <FilterModal
           visible={filterModalVisible}
@@ -420,7 +589,6 @@ export default function CompaniesScreen() {
         />
       )}
 
-      {/* Desktop Table Header */}
       {!isSmallScreen && (
         <View style={[styles.tableHeader, { backgroundColor: `${colors.textPrimary}05` }, isRTL && { flexDirection: 'row-reverse' }]}>
           <Text style={[styles.colHeader, { flex: 2, color: colors.textMuted }, startTextAlign]}>
@@ -438,7 +606,6 @@ export default function CompaniesScreen() {
         </View>
       )}
 
-      {/* List */}
       <FlatList
         data={companies}
         keyExtractor={(item) => item.id}
@@ -534,147 +701,9 @@ export default function CompaniesScreen() {
             </View>
           ) : null
         }
-        renderItem={({ item: c, index }) => {
-          const sizeConfig = getSizeConfig(c.size_label);
-          return (
-            <FadeInUp delay={30 * Math.min(index, 8)}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.card,
-                  isSmallScreen && styles.mobileCard,
-                  !isSmallScreen && isRTL && { flexDirection: 'row-reverse' },
-                  {
-                    backgroundColor: colors.cardBg,
-                    borderColor: `${colors.textPrimary}08`,
-                    transform: [{ scale: pressed ? 0.985 : 1 }],
-                  },
-                ]}
-                onPress={() => openEdit(c)}
-              >
-                {isSmallScreen ? (
-                  // Mobile Card Layout
-                  <>
-                    <View style={[styles.mobileCardAccent, { backgroundColor: ACCENT.teal }]} />
-                    <View style={styles.mobileCardContent}>
-                      <View style={styles.mobileCardRow}>
-                        <LinearGradient
-                          colors={[`${ACCENT.teal}30`, `${ACCENT.violet}20`]}
-                          style={styles.mobileAvatar}
-                        >
-                          <Text style={[styles.mobileAvatarText, { color: ACCENT.teal }]}>
-                            {getInitial(c.name)}
-                          </Text>
-                        </LinearGradient>
-
-                        <View style={styles.mobileInfo}>
-                          <Text style={[styles.mobileName, { color: colors.textPrimary }]} numberOfLines={1}>
-                            {c.name}
-                          </Text>
-                          <View style={styles.mobileSubtitleRow}>
-                            <Ionicons name="location-outline" size={10} color={colors.textMuted} />
-                            <Text style={[styles.mobileSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
-                              {c.country || c.city || '-'}
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View style={[styles.sizeBadge, { backgroundColor: sizeConfig.bg }]}>
-                          <Text style={[styles.sizeBadgeText, { color: sizeConfig.text }]}>
-                            {sizeConfig.label}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={[styles.mobileMeta, { borderTopColor: `${colors.textPrimary}08` }]}>
-                        <View style={styles.mobileMetaGroup}>
-                          <Ionicons name="calendar-outline" size={12} color={ACCENT.teal} />
-                          <Text style={[styles.mobileMetaText, { color: colors.textMuted }]}>
-                            {formatDateDisplay(c.created_at)}
-                          </Text>
-                        </View>
-                        <View style={[styles.mobileMetaDot, { backgroundColor: colors.textMuted }]} />
-                        <View style={styles.mobileMetaGroup}>
-                          <Ionicons name="sync-outline" size={12} color={ACCENT.violet} />
-                          <Text style={[styles.mobileMetaText, { color: colors.textMuted }]}>
-                            {formatDateDisplay(c.updated_at)}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {isAdmin && (
-                        <View style={styles.mobileActions}>
-                          <TouchableOpacity
-                            style={[styles.mobileBtn, { backgroundColor: `${ACCENT.rose}12` }]}
-                            onPress={(e) => {
-                              e.stopPropagation?.();
-                              handleDelete(c);
-                            }}
-                            activeOpacity={0.7}
-                          >
-                            <Ionicons name="trash-outline" size={16} color={ACCENT.rose} />
-                            <Text style={[styles.mobileBtnText, { color: ACCENT.rose }]}>Delete</Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
-                    </View>
-                  </>
-                ) : (
-                  // Desktop Table Row
-                  <>
-                    <View style={[styles.cardAccent, { backgroundColor: ACCENT.teal }]} />
-                    <View style={[styles.desktopCompanyCell, isRTL && { flexDirection: 'row-reverse' }]}>
-                      <LinearGradient
-                        colors={[`${ACCENT.teal}20`, `${ACCENT.violet}12`]}
-                        style={styles.desktopAvatar}
-                      >
-                        <Text style={[styles.desktopAvatarText, { color: ACCENT.teal }]}>
-                          {getInitial(c.name)}
-                        </Text>
-                      </LinearGradient>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.name, { color: colors.textPrimary }, startTextAlign]} numberOfLines={1}>
-                          {c.name}
-                        </Text>
-                        <Text style={[styles.meta, { color: colors.textMuted }, startTextAlign]}>
-                          {c.country || '-'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
-                      <Text style={[styles.dateText, { color: colors.textSecondary }, startTextAlign]}>
-                        {formatDateDisplay(c.created_at)}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
-                      <Text style={[styles.dateText, { color: colors.textSecondary }, startTextAlign]}>
-                        {formatDateDisplay(c.updated_at)}
-                      </Text>
-                    </View>
-                    <View style={[styles.actionCell, { justifyContent: isRTL ? 'flex-start' : 'flex-end' }]}>
-                      <View style={[styles.sizeBadge, { backgroundColor: sizeConfig.bg }]}>
-                        <Text style={[styles.sizeBadgeText, { color: sizeConfig.text }]}>
-                          {sizeConfig.label}
-                        </Text>
-                      </View>
-                      {isAdmin && (
-                        <TouchableOpacity
-                          onPress={() => handleDelete(c)}
-                          style={[styles.iconButton, { backgroundColor: `${ACCENT.rose}10` }]}
-                        >
-                          <Ionicons name="trash-outline" size={16} color={ACCENT.rose} />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </>
-                )}
-              </Pressable>
-            </FadeInUp>
-          );
-        }}
+        renderItem={renderItem}
       />
 
-      {/* Add/Edit Modal */}
       <Modal
         transparent
         visible={modalVisible}
@@ -796,7 +825,6 @@ export default function CompaniesScreen() {
                         setForm((f) => ({ ...f, address: address }));
                       }
                     } catch (error) {
-                      console.error('Reverse geocoding error:', error);
                     }
                   }}
                 />
@@ -940,132 +968,3 @@ export default function CompaniesScreen() {
     </ScreenShell>
   );
 }
-
-const styles = StyleSheet.create({
-  // Header
-  header: { marginBottom: 10, paddingHorizontal: 16 },
-  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerIconWrapper: { position: 'relative' },
-  headerIconGradient: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  headerIconGlow: { position: 'absolute', top: 4, left: 4, right: 4, bottom: -4, borderRadius: 12, opacity: 0.25, zIndex: -1 },
-  headerTitleContainer: { gap: 1 },
-  headerSubtitle: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  onlineDot: { width: 5, height: 5, borderRadius: 3 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
-  count: { fontSize: 12, fontWeight: '500' },
-
-  // Filter Button
-  filterButton: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  filterBadge: { position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
-  filterBadgeText: { color: '#ffffff', fontSize: 9, fontWeight: '700' },
-
-  // Add Button
-  addButton: { borderRadius: 12, overflow: 'hidden', ...Platform.select({ ios: { shadowColor: '#14b8a6', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6 }, android: { elevation: 3 } }) },
-  addButtonGradient: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 12, paddingRight: 14, paddingVertical: 10 },
-  addButtonIcon: { width: 22, height: 22, borderRadius: 7, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  addButtonText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
-
-  // Table Header
-  tableHeader: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 10, marginBottom: 8, borderRadius: 12 },
-  colHeader: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
-
-  // List
-  listContent: { paddingBottom: 24, paddingHorizontal: 16, gap: 10 },
-  emptyScrollContent: { flexGrow: 1, justifyContent: 'center' },
-
-  // Cards
-  card: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, paddingLeft: 0, paddingRight: 16, paddingVertical: 14, borderWidth: 1, overflow: 'hidden', ...Platform.select({ ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 12 }, android: { elevation: 3 } }) },
-  cardAccent: { width: 4, height: '70%', borderRadius: 2, marginRight: 12, marginLeft: 4 },
-
-  // Mobile Card
-  mobileCard: { flexDirection: 'column', padding: 0, borderRadius: 16, overflow: 'hidden' },
-  mobileCardAccent: { height: 3, width: '100%' },
-  mobileCardContent: { padding: 14, gap: 12 },
-  mobileCardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  mobileAvatar: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  mobileAvatarText: { fontSize: 18, fontWeight: '800' },
-  mobileInfo: { flex: 1, gap: 3 },
-  mobileName: { fontSize: 15, fontWeight: '700', letterSpacing: -0.3 },
-  mobileSubtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  mobileSubtitle: { fontSize: 12, fontWeight: '500' },
-  mobileMeta: { flexDirection: 'row', alignItems: 'center', paddingTop: 10, borderTopWidth: 1, gap: 10 },
-  mobileMetaGroup: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  mobileMetaDot: { width: 3, height: 3, borderRadius: 2, opacity: 0.4 },
-  mobileMetaText: { fontSize: 12, fontWeight: '500' },
-  mobileActions: { flexDirection: 'row', gap: 8 },
-  mobileBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10 },
-  mobileBtnText: { fontSize: 13, fontWeight: '600' },
-
-  // Desktop
-  desktopCompanyCell: { flex: 2, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  desktopAvatar: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  desktopAvatarText: { fontSize: 16, fontWeight: '700' },
-  actionCell: { flex: 1, alignItems: 'center', flexDirection: 'row', gap: 8 },
-  iconButton: { padding: 8, borderRadius: 8 },
-
-  // Typography
-  name: { fontSize: 15, fontWeight: '700', letterSpacing: -0.2 },
-  meta: { fontSize: 12, marginTop: 2 },
-  dateText: { fontSize: 13, fontWeight: '500' },
-
-  // Size Badge
-  sizeBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
-  sizeBadgeText: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
-
-  // Skeleton
-  skeletonContainer: { paddingHorizontal: 0, gap: 12 },
-
-  // Empty State
-  emptyContainer: { flex: 1, paddingHorizontal: 20, justifyContent: 'center', alignItems: 'center' },
-  emptyStateCard: { width: '100%', maxWidth: 360, padding: 32, borderRadius: 24, borderWidth: 1, alignItems: 'center', overflow: 'hidden' },
-  emptyDecoration: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  emptyDecoCircle1: { position: 'absolute', width: 200, height: 200, borderRadius: 100, top: -60, right: -60 },
-  emptyDecoCircle2: { position: 'absolute', width: 140, height: 140, borderRadius: 70, bottom: -40, left: -40 },
-  emptyIconWrapper: { position: 'relative', marginBottom: 24 },
-  emptyIconGradient: { width: 80, height: 80, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  emptyIconRing: { position: 'absolute', top: -8, left: -8, right: -8, bottom: -8, borderRadius: 32, borderWidth: 2, borderStyle: 'dashed' },
-  emptyTitle: { fontSize: 20, fontWeight: '800', marginBottom: 8, textAlign: 'center', letterSpacing: -0.3 },
-  emptyText: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 24 },
-  emptyStateButton: { borderRadius: 14, overflow: 'hidden', ...Platform.select({ ios: { shadowColor: '#14b8a6', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8 }, android: { elevation: 4 } }) },
-  emptyStateButtonGradient: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingVertical: 14 },
-  emptyStateButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
-  emptyHints: { flexDirection: 'row', gap: 20, marginTop: 24 },
-  emptyHintItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  emptyHintText: { fontSize: 12, fontWeight: '500' },
-
-  // Footer
-  footerLoader: { paddingVertical: 16, alignItems: 'center' },
-
-  // Modal
-  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  modalCard: { width: '90%', maxWidth: 400, maxHeight: '85%', borderRadius: 24, padding: 20, borderWidth: 1 },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
-  modalCloseButton: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  modalScrollView: { maxHeight: 400 },
-  modalField: { marginBottom: 16 },
-  modalLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.3 },
-  modalInput: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  textArea: { minHeight: 80, textAlignVertical: 'top' },
-  modalHint: { fontSize: 11, marginTop: 2, marginBottom: 8 },
-  locationInfo: { fontSize: 12, marginTop: 8, fontWeight: '600' },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 20, gap: 10 },
-  modalButton: { borderRadius: 12, overflow: 'hidden' },
-  modalButtonSecondary: { borderWidth: 1, paddingHorizontal: 20, paddingVertical: 12 },
-  modalButtonSecondaryText: { fontSize: 14, fontWeight: '600' },
-  modalButtonPrimaryGradient: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  modalButtonPrimaryText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
-
-  // Segmented Control
-  segmentedGroup: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
-  segmentedOption: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 6, borderRightWidth: 1 },
-  segmentedOptionFirst: { borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
-  segmentedOptionLast: { borderTopRightRadius: 12, borderBottomRightRadius: 12, borderRightWidth: 0 },
-  segmentedOptionText: { fontSize: 13, fontWeight: '600' },
-
-  // Dropdown
-  dropdownButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 10 },
-  dropdownText: { flex: 1, fontSize: 13 },
-});

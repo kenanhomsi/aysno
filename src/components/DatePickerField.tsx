@@ -118,7 +118,6 @@ export default function DatePickerField({
         { once: true }
       );
 
-      // Focus and open picker in next frame to avoid immediate blur/close
       requestAnimationFrame(() => {
         input.focus({ preventScroll: true });
         if (typeof (input as any).showPicker === 'function') {
@@ -294,4 +293,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-

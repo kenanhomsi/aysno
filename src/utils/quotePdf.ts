@@ -15,10 +15,8 @@ type GeneratedPdf = {
 };
 
 type QuotePdfHtmlOptions = {
-  /** For web: show a preview toolbar and ensure the document has a title */
   webPreview?: boolean;
   documentTitle?: string;
-  /** Watermark text to display across the PDF (e.g., "Created by: X — Exported by: Y") */
   watermarkText?: string;
 };
 
@@ -111,7 +109,6 @@ export function buildQuotePdfHtml(
     `
     : '';
 
-  // Build watermark overlay if watermark text is provided
   const watermarkOverlay = options.watermarkText
     ? `
       <div class="watermark-overlay">

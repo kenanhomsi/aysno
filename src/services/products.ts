@@ -1,88 +1,49 @@
 import { supabase, isSupabaseConfigured } from '../utils/supabase';
 import { Product, ProductCategory } from '../types/database';
-import { PaginationParams, QueryFilters } from '../types/api';
+import { PaginatedResponse, PaginationParams, QueryFilters } from '../types/api';
 import { dateToStartOfDay, dateToEndOfDay } from '../utils/dateHelpers';
 import { retryWithSessionRefresh } from '../utils/api/sessionRefresh';
-import { withTimeout } from '../utils/api/withTimeout';
 
-/**
- * Paginated response type
- */
-export interface PaginatedResponse<T> {
-  data: T[];
-  count: number | null;
-  error: any | null;
-}
-
-/**
- * Fetch products with pagination and filters
- */
 export async function fetchProducts(
-  params: PaginationParams & { filters?: QueryFilters }
+  params: PaginationParams & { filters?: QueryFilters },
 ): Promise<PaginatedResponse<Product>> {
-  if (!isSupabaseConfigured) {
-    throw new Error('Supabase is not configured');
-  }
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured');
 
   return retryWithSessionRefresh(async () => {
     const { offset, limit, filters } = params;
 
     let query = supabase.from('product').select('*', { count: 'exact' });
 
-    // Default to active products only unless explicitly requested
     if (filters?.includeInactive !== true) {
       query = query.eq('is_active', true);
     }
 
-    // Search by name or sku
     if (filters?.search?.trim()) {
-      const searchTerm = filters.search.trim().toLowerCase();
-      query = query.or(`name.ilike.%${searchTerm}%,sku.ilike.%${searchTerm}%`);
+      const t = filters.search.trim().toLowerCase();
+      query = query.or(`name.ilike.%${t}%,sku.ilike.%${t}%`);
     }
-
-    // Category filter (if provided)
     if (filters?.categoryId) {
       query = query.eq('category_id', filters.categoryId);
     }
-
-    // Date range filter on created_at
     if (filters?.fromDate) {
-      const fromDate = dateToStartOfDay(filters.fromDate);
-      if (fromDate) {
-        query = query.gte('created_at', fromDate);
-      }
+      const d = dateToStartOfDay(filters.fromDate);
+      if (d) query = query.gte('created_at', d);
     }
-
     if (filters?.toDate) {
-      const toDate = dateToEndOfDay(filters.toDate);
-      if (toDate) {
-        query = query.lte('created_at', toDate);
-      }
+      const d = dateToEndOfDay(filters.toDate);
+      if (d) query = query.lte('created_at', d);
     }
 
-    query = query.order('created_at', { ascending: false });
-    query = query.range(offset, offset + limit - 1);
+    query = query.order('created_at', { ascending: false }).range(offset, offset + limit - 1);
 
-    const executeQuery = async () => await query;
-    
-    const { data, error: fetchError, count } = await withTimeout(
-      executeQuery(),
-      30_000,
-      'Products request timed out'
-    );
-
-    if (fetchError) throw fetchError;
+    const { data, error, count } = await query;
+    if (error) throw error;
     return { data: (data || []) as Product[], error: null, count };
   });
 }
 
-/**
- * Fetch a single product by ID
- */
 export async function fetchProduct(id: string): Promise<Product> {
-  if (!isSupabaseConfigured) {
-    throw new Error('Supabase is not configured');
-  }
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured');
 
   return retryWithSessionRefresh(async () => {
     const { data, error } = await supabase.from('product').select('*').eq('id', id).single();
@@ -92,34 +53,23 @@ export async function fetchProduct(id: string): Promise<Product> {
   });
 }
 
-/**
- * Fetch product categories
- */
 export async function fetchProductCategories(): Promise<ProductCategory[]> {
-  if (!isSupabaseConfigured) {
-    throw new Error('Supabase is not configured');
-  }
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured');
 
   return retryWithSessionRefresh(async () => {
     const { data, error } = await supabase
       .from('product_category')
       .select('*')
       .order('name', { ascending: true });
-
     if (error) throw error;
     return (data || []) as ProductCategory[];
   });
 }
 
-/**
- * Create a new product
- */
 export async function createProduct(
-  product: Omit<Product, 'id' | 'created_at' | 'updated_at'>
+  product: Omit<Product, 'id' | 'created_at' | 'updated_at'>,
 ): Promise<Product> {
-  if (!isSupabaseConfigured) {
-    throw new Error('Supabase is not configured');
-  }
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured');
 
   return retryWithSessionRefresh(async () => {
     const { data, error } = await supabase.from('product').insert(product).select().single();
@@ -129,32 +79,27 @@ export async function createProduct(
   });
 }
 
-/**
- * Update an existing product
- */
 export async function updateProduct(
   id: string,
-  updates: Partial<Omit<Product, 'id' | 'created_at'>>
+  updates: Partial<Omit<Product, 'id' | 'created_at'>>,
 ): Promise<Product> {
-  if (!isSupabaseConfigured) {
-    throw new Error('Supabase is not configured');
-  }
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured');
 
   return retryWithSessionRefresh(async () => {
-    const { data, error } = await supabase.from('product').update(updates).eq('id', id).select().single();
+    const { data, error } = await supabase
+      .from('product')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single();
     if (error) throw error;
     if (!data) throw new Error('Product not found');
     return data as Product;
   });
 }
 
-/**
- * "Delete" a product (soft delete by setting is_active=false)
- */
 export async function deleteProduct(id: string): Promise<void> {
-  if (!isSupabaseConfigured) {
-    throw new Error('Supabase is not configured');
-  }
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured');
 
   return retryWithSessionRefresh(async () => {
     const { error } = await supabase.from('product').update({ is_active: false }).eq('id', id);

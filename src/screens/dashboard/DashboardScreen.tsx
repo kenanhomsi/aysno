@@ -12,7 +12,6 @@ import LeafletMap from '../../components/LeafletMap';
 import { ACCENT } from '../../styles/designSystem';
 import { Company } from '../../types/database';
 
-// Skeleton Stat Card
 const SkeletonStatCard = ({ colors }: { colors: any }) => (
   <View style={[styles.metricCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
     <View style={[styles.skeletonIcon, { backgroundColor: colors.cardBorder }]} />
@@ -42,8 +41,6 @@ export default function DashboardScreen() {
     }
   };
 
-  // Convert map data to full Company[] format for LeafletMap component
-  // LeafletMap expects Company[] but we only fetch minimal data for map
   const companies: Company[] = companiesForMap.map((c) => ({
     ...c,
     industry: null,
@@ -69,8 +66,6 @@ export default function DashboardScreen() {
     { label: t('dashboard.quotesLabel'), value: totalQuotes, hint: t('dashboard.quotesHint', { value: acceptedQuotes }), icon: 'document-text', gradient: ACCENT.gradientAmber },
   ];
 
-  // Error state - only show if we have a critical error for stats (main data) and no data
-  // If only companiesForMap fails, we can still show the dashboard without the map
   if (statsError && !loading && !stats) {
     return (
       <ScreenShell>
@@ -94,7 +89,6 @@ export default function DashboardScreen() {
     );
   }
 
-  // Loading state
   if (loading) {
     return (
       <ScreenShell>
@@ -143,7 +137,7 @@ export default function DashboardScreen() {
           />
         }
       >
-        {/* Header */}
+        
         <FadeInUp style={styles.header}>
           <View style={styles.headerRow}>
             <View style={styles.headerIconWrapper}>
@@ -162,7 +156,6 @@ export default function DashboardScreen() {
           </View>
         </FadeInUp>
 
-        {/* Metrics Grid */}
         <View style={styles.metricsGrid}>
           {(
             metricCards.map((card, index) => (
@@ -185,7 +178,6 @@ export default function DashboardScreen() {
           )}
         </View>
 
-        {/* Customer Activity Section */}
         <FadeInUp style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <LinearGradient colors={[`${ACCENT.emerald}20`, `${ACCENT.teal}12`]} style={styles.sectionIcon}>
@@ -222,7 +214,6 @@ export default function DashboardScreen() {
           </View>
         </FadeInUp>
 
-        {/* Map Section - Only show if we have companies data or no error */}
         {!companiesError && (
           <FadeInUp style={styles.section}>
             <View style={styles.sectionHeaderRow}>

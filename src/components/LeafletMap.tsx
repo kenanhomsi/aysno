@@ -65,7 +65,6 @@ export default function LeafletMap({
     [companies],
   );
 
-  // Web platform - this component shouldn't be used on web, but handle gracefully
   if (Platform.OS === 'web') {
     return (
       <View style={[styles.container, { height }]}>
@@ -103,8 +102,6 @@ export default function LeafletMap({
 
     const you = userCoords ? { lat: userCoords.latitude, lng: userCoords.longitude } : null;
 
-    // NOTE: This is a self-contained Leaflet map rendered in a WebView.
-    // No Google Maps key, no paid services: tiles come from OpenStreetMap.
     return `<!DOCTYPE html>
 <html>
   <head>
@@ -207,4 +204,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-

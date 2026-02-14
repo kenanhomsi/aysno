@@ -34,19 +34,15 @@ export default function TableFilter({ onApply, onClear, initialFilters }: TableF
     const isInitialMount = useRef(true);
     const lastAppliedSearch = useRef(filters.search);
 
-    // Debounce search input - auto-apply after 2 seconds of no typing
     const debouncedSearch = useDebounce(filters.search, 500);
 
-    // Auto-apply search when debounced value changes
     useEffect(() => {
-        // Skip on initial mount
         if (isInitialMount.current) {
             isInitialMount.current = false;
             lastAppliedSearch.current = debouncedSearch;
             return;
         }
 
-        // Only apply if debounced search has actually changed
         if (debouncedSearch !== lastAppliedSearch.current) {
             lastAppliedSearch.current = debouncedSearch;
             onApply({
@@ -54,7 +50,6 @@ export default function TableFilter({ onApply, onClear, initialFilters }: TableF
                 search: debouncedSearch,
             });
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [debouncedSearch]);
 
     const handleApply = () => {
@@ -75,7 +70,6 @@ export default function TableFilter({ onApply, onClear, initialFilters }: TableF
     const handleDateChange = (field: 'fromDate' | 'toDate', value: string) => {
         const updated = { ...filters, [field]: value };
         setFilters(updated);
-        // Auto-apply when date changes
         onApply(updated);
     };
 
@@ -89,9 +83,7 @@ export default function TableFilter({ onApply, onClear, initialFilters }: TableF
 
     return (
         <View style={[styles.container, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-            {/* Single Row Layout - All filters in one line */}
             <View style={styles.filtersRow}>
-                {/* Search Input */}
                 <View style={[
                     styles.searchContainer,
                     {
@@ -116,7 +108,6 @@ export default function TableFilter({ onApply, onClear, initialFilters }: TableF
                     )}
                 </View>
 
-                {/* From Date */}
                 <View style={styles.dateFieldCompact}>
                     <DatePickerField
                         label={t('filter.fromDate') || 'From Date'}
@@ -131,7 +122,6 @@ export default function TableFilter({ onApply, onClear, initialFilters }: TableF
                     />
                 </View>
 
-                {/* To Date */}
                 <View style={styles.dateFieldCompact}>
                     <DatePickerField
                         label={t('filter.toDate') || 'To Date'}
@@ -146,7 +136,6 @@ export default function TableFilter({ onApply, onClear, initialFilters }: TableF
                     />
                 </View>
 
-                {/* Action Buttons */}
                 <View style={styles.buttonRowCompact}>
                     <TouchableOpacity
                         style={[
@@ -283,4 +272,3 @@ const styles = StyleSheet.create({
         elevation: 3,
     },
 });
-

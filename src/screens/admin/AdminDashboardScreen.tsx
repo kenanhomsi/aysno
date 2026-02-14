@@ -14,7 +14,6 @@ import { ACCENT } from '../../styles/designSystem';
 
 const { width } = Dimensions.get('window');
 
-// Skeleton components
 const SkeletonMetricCard = ({ colors }: { colors: any }) => (
   <View style={[styles.metricCard, { backgroundColor: colors.cardBg, borderColor: `${colors.textPrimary}08` }]}>
     <View style={[styles.skeletonIcon, { backgroundColor: colors.cardBorder }]} />
@@ -49,7 +48,6 @@ export default function AdminDashboardScreen() {
     );
   }
 
-  // Loading
   if (loading) {
     return (
       <ScreenShell>
@@ -71,7 +69,6 @@ export default function AdminDashboardScreen() {
     );
   }
 
-  // Error
   if (error || !stats) {
     return (
       <ScreenShell>
@@ -128,7 +125,7 @@ export default function AdminDashboardScreen() {
   return (
     <ScreenShell>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
-        {/* Header */}
+        
         <FadeInUp style={styles.header}>
           <View style={styles.headerRow}>
             <View style={styles.headerIconWrapper}>
@@ -145,7 +142,7 @@ export default function AdminDashboardScreen() {
               </View>
             </View>
           </View>
-          {/* Quick Stats */}
+          
           <View style={styles.quickStatsRow}>
             <View style={[styles.quickStatItem, { backgroundColor: `${ACCENT.emerald}12` }]}>
               <Ionicons name="checkmark-circle" size={16} color={ACCENT.emerald} />
@@ -165,7 +162,6 @@ export default function AdminDashboardScreen() {
           </View>
         </FadeInUp>
 
-        {/* Metrics Grid */}
         <View style={styles.metricsGrid}>
           {overallMetrics.map((metric, index) => (
             <FadeInUp key={index} delay={80 * index} style={styles.metricCardWrapper}>
@@ -183,7 +179,6 @@ export default function AdminDashboardScreen() {
           ))}
         </View>
 
-        {/* Map Section */}
         <FadeInUp style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <LinearGradient colors={[`${ACCENT.teal}20`, `${ACCENT.teal}10`]} style={styles.sectionIcon}><Ionicons name="map" size={16} color={ACCENT.teal} /></LinearGradient>
@@ -197,7 +192,6 @@ export default function AdminDashboardScreen() {
           </View>
         </FadeInUp>
 
-        {/* Users by Role */}
         <FadeInUp style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <LinearGradient colors={[`${ACCENT.violet}20`, `${ACCENT.violet}10`]} style={styles.sectionIcon}><Ionicons name="people-circle" size={16} color={ACCENT.violet} /></LinearGradient>
@@ -216,7 +210,6 @@ export default function AdminDashboardScreen() {
           </View>
         </FadeInUp>
 
-        {/* User Statistics */}
         <FadeInUp style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <LinearGradient colors={[`${ACCENT.emerald}20`, `${ACCENT.emerald}10`]} style={styles.sectionIcon}><Ionicons name="stats-chart" size={16} color={ACCENT.emerald} /></LinearGradient>
@@ -262,7 +255,6 @@ export default function AdminDashboardScreen() {
           )}
         </FadeInUp>
 
-        {/* Recent Activities */}
         {stats.recentActivities.length > 0 && (
           <FadeInUp style={styles.section}>
             <View style={styles.sectionHeaderRow}>
@@ -281,7 +273,6 @@ export default function AdminDashboardScreen() {
           </FadeInUp>
         )}
 
-        {/* Admin Tools */}
         <FadeInUp style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <LinearGradient colors={[`${ACCENT.teal}20`, `${ACCENT.teal}10`]} style={styles.sectionIcon}><Ionicons name="settings" size={16} color={ACCENT.teal} /></LinearGradient>

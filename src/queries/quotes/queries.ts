@@ -3,18 +3,14 @@ import { fetchQuotes, fetchQuote, fetchQuoteItems } from '../../services/quotes'
 import { queryKeys } from '../../queryKeys';
 import { QueryFilters } from '../../types/api';
 
-/**
- * Hook to fetch quotes list with infinite scroll
- * Uses useInfiniteQuery for pagination
- */
 export function useQuotesQuery(filters?: QueryFilters) {
   return useInfiniteQuery({
     queryKey: queryKeys.quotes.list(filters),
     queryFn: async ({ pageParam = 0 }) => {
-      const result = await fetchQuotes({ 
-        offset: pageParam, 
-        limit: 100, 
-        filters 
+      const result = await fetchQuotes({
+        offset: pageParam,
+        limit: 100,
+        filters
       });
       return {
         data: result.data,
@@ -24,13 +20,10 @@ export function useQuotesQuery(filters?: QueryFilters) {
     },
     getNextPageParam: (lastPage) => lastPage.nextOffset,
     initialPageParam: 0,
-    staleTime: 60 * 1000, // 1 minute
+    staleTime: 60 * 1000,
   });
 }
 
-/**
- * Hook to fetch a single quote by ID
- */
 export function useQuoteQuery(id: string | null, enabled: boolean = true) {
   return useQuery({
     queryKey: queryKeys.quotes.detail(id || ''),
@@ -40,9 +33,6 @@ export function useQuoteQuery(id: string | null, enabled: boolean = true) {
   });
 }
 
-/**
- * Hook to fetch quote items for a quote
- */
 export function useQuoteItemsQuery(quoteId: string | null, enabled: boolean = true) {
   return useQuery({
     queryKey: queryKeys.quotes.items(quoteId || ''),

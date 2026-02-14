@@ -17,6 +17,8 @@ function ensureDir(dir) {
 const baseTargets = [
   { size: 1024, dest: path.join(outputRoot, 'icon.png') },
   { size: 1024, dest: path.join(outputRoot, 'adaptive-icon.png') },
+  { size: 1024, dest: path.join(outputRoot, 'splash-icon.png') },
+  { size: 48,   dest: path.join(outputRoot, 'favicon.png') },
 ];
 
 const iosTargets = [

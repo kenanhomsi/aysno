@@ -50,7 +50,6 @@ export default function FilterModal({
     const isInitialMount = useRef(true);
     const lastAppliedSearch = useRef(filters.search);
 
-    // Debounce search input - auto-apply after 500ms of no typing
     const debouncedSearch = useDebounce(filters.search, 500);
 
     useEffect(() => {
@@ -68,7 +67,6 @@ export default function FilterModal({
                     useNativeDriver: true,
                 }),
             ]).start();
-            // Reset refs when modal opens
             isInitialMount.current = true;
             lastAppliedSearch.current = filters.search;
         } else {
@@ -87,18 +85,15 @@ export default function FilterModal({
         }
     }, [visible]);
 
-    // Auto-apply search when debounced value changes (only when modal is visible)
     useEffect(() => {
         if (!visible) return;
 
-        // Skip on initial mount
         if (isInitialMount.current) {
             isInitialMount.current = false;
             lastAppliedSearch.current = debouncedSearch;
             return;
         }
 
-        // Only apply if debounced search has actually changed
         if (debouncedSearch !== lastAppliedSearch.current) {
             lastAppliedSearch.current = debouncedSearch;
             setFilters((f) => ({ ...f, search: debouncedSearch }));
@@ -146,7 +141,6 @@ export default function FilterModal({
             statusBarTranslucent
         >
             <View style={styles.modalContainer}>
-                {/* Backdrop with blur effect */}
                 <Animated.View
                     style={[
                         styles.backdrop,
@@ -162,7 +156,6 @@ export default function FilterModal({
                     />
                 </Animated.View>
 
-                {/* Bottom Sheet */}
                 <Animated.View
                     style={[
                         styles.bottomSheet,
@@ -172,12 +165,10 @@ export default function FilterModal({
                         },
                     ]}
                 >
-                    {/* Handle bar */}
                     <View style={styles.handleBar}>
                         <View style={[styles.handle, { backgroundColor: colors.textMuted }]} />
                     </View>
 
-                    {/* Header */}
                     <View style={styles.header}>
                         <TouchableOpacity onPress={handleReset} disabled={!hasActiveFilters}>
                             <Text
@@ -200,9 +191,7 @@ export default function FilterModal({
                         </TouchableOpacity>
                     </View>
 
-                    {/* Content */}
                     <View style={styles.content}>
-                        {/* Search Input */}
                         <View style={styles.searchWrapper}>
                             <View
                                 style={[
@@ -237,7 +226,6 @@ export default function FilterModal({
                             </View>
                         </View>
 
-                        {/* Date Range */}
                         <View style={styles.section}>
                             <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
                                 {t('filter.dateRange') || 'Date Range'}
@@ -267,7 +255,6 @@ export default function FilterModal({
                         </View>
                     </View>
 
-                    {/* Footer Buttons */}
                     <View style={[styles.footer, { borderTopColor: colors.cardBorder }]}>
                         <TouchableOpacity
                             style={[
@@ -452,4 +439,3 @@ const styles = StyleSheet.create({
         letterSpacing: 0.3,
     },
 });
-

@@ -45,7 +45,6 @@ export default function LocationPickerMap({
     };
   }, [selected]);
 
-  // Web platform - this component shouldn't be used on web, but handle gracefully
   if (Platform.OS === 'web') {
     return (
       <View style={[styles.container, { height }]}>
@@ -133,7 +132,6 @@ export default function LocationPickerMap({
         onLocationSelect(data.lat, data.lng);
       }
     } catch {
-      // ignore malformed messages
     }
   };
 
@@ -292,4 +290,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-

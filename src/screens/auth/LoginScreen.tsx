@@ -44,7 +44,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
   return (
     <View style={styles.container}>
-      {/* Animated Background */}
+      
       <LinearGradient
         colors={isDark ? ['#030712', '#0f172a', '#020617'] : ['#f0fdfa', '#e0f2fe', '#f5f3ff']}
         start={{ x: 0, y: 0 }}
@@ -52,28 +52,27 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         style={StyleSheet.absoluteFill}
       />
 
-      {/* Decorative Elements */}
       <View style={styles.decorations}>
-        {/* Top-right large circle */}
+        
         <LinearGradient
           colors={[`${ACCENT.teal}25`, `${ACCENT.teal}08`, 'transparent']}
           style={[styles.decoOrb, styles.decoOrb1]}
           start={{ x: 0.3, y: 0.3 }}
           end={{ x: 1, y: 1 }}
         />
-        {/* Bottom-left circle */}
+        
         <LinearGradient
           colors={[`${ACCENT.violet}20`, `${ACCENT.violet}05`, 'transparent']}
           style={[styles.decoOrb, styles.decoOrb2]}
           start={{ x: 0.7, y: 0.3 }}
           end={{ x: 0, y: 1 }}
         />
-        {/* Center-right small accent */}
+        
         <LinearGradient
           colors={[`${ACCENT.emerald}20`, 'transparent']}
           style={[styles.decoOrb, styles.decoOrb3]}
         />
-        {/* Floating dots pattern */}
+        
         <View style={styles.dotsPattern}>
           {[...Array(20)].map((_, i) => (
             <View
@@ -98,14 +97,12 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}>
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
 
-            {/* Logo Section */}
             <View style={styles.logoSection}>
               <View style={styles.logoContainer}>
-                {/* Outer ring */}
+                
                 <View style={[styles.logoRing, { borderColor: `${ACCENT.teal}20` }]} />
                 <View style={[styles.logoRing2, { borderColor: `${ACCENT.teal}10` }]} />
 
-                {/* Logo */}
                 <LinearGradient
                   colors={[ACCENT.teal, '#0d9488', '#0f766e']}
                   start={{ x: 0, y: 0 }}
@@ -115,7 +112,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
                   <Image source={require('../../../assets/icon.png')} style={styles.logoImage} resizeMode="contain" />
                 </LinearGradient>
 
-                {/* Glow effect */}
                 <LinearGradient
                   colors={[`${ACCENT.teal}40`, `${ACCENT.teal}00`]}
                   style={styles.logoGlow}
@@ -130,7 +126,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               </View>
             </View>
 
-            {/* Welcome Text */}
             <View style={styles.welcomeSection}>
               <Text style={[styles.welcomeText, { color: colors.textPrimary }]}>
                 {t('auth.welcomeBack') || 'Welcome Back'}
@@ -140,9 +135,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               </Text>
             </View>
 
-            {/* Form Card */}
             <View style={[styles.formCard, { backgroundColor: isDark ? 'rgba(15, 23, 42, 0.8)' : 'rgba(255, 255, 255, 0.9)', borderColor: `${colors.textPrimary}08` }]}>
-              {/* Email Field */}
+              
               <View style={styles.field}>
                 <View style={styles.labelRow}>
                   <Ionicons name="mail" size={14} color={ACCENT.teal} />
@@ -177,7 +171,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
                 </View>
               </View>
 
-              {/* Password Field */}
               <View style={styles.field}>
                 <View style={styles.labelRow}>
                   <Ionicons name="lock-closed" size={14} color={ACCENT.teal} />
@@ -211,12 +204,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
                 </View>
               </View>
 
-              {/* Forgot Password */}
               <TouchableOpacity style={styles.forgotButton}>
                 <Text style={[styles.forgotText, { color: ACCENT.teal }]}>{t('auth.forgotPassword') || 'Forgot password?'}</Text>
               </TouchableOpacity>
 
-              {/* Login Button */}
               <TouchableOpacity
                 style={[styles.loginButton, loading && { opacity: 0.8 }]}
                 onPress={handleLogin}
@@ -243,7 +234,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               </TouchableOpacity>
             </View>
 
-            {/* Divider */}
             <View style={styles.dividerContainer}>
               <LinearGradient colors={['transparent', `${colors.textPrimary}15`, 'transparent']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.dividerLine} />
               <View style={[styles.dividerBadge, { backgroundColor: isDark ? '#0f172a' : '#f8fafc' }]}>
@@ -251,7 +241,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               </View>
             </View>
 
-            {/* Register Link */}
             <View style={styles.registerSection}>
               <Text style={[styles.registerText, { color: colors.textMuted }]}>
                 {t('auth.noAccount') || "Don't have an account?"}
@@ -269,7 +258,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               </TouchableOpacity>
             </View>
 
-            {/* Features Row */}
             <View style={styles.featuresSection}>
               <View style={[styles.featureCard, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.08)' : 'rgba(16, 185, 129, 0.1)' }]}>
                 <LinearGradient colors={ACCENT.gradientEmerald} style={styles.featureIconGradient}>
@@ -296,7 +284,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               </View>
             </View>
 
-            {/* Footer */}
             <View style={styles.footer}>
               <Text style={[styles.footerText, { color: colors.textMuted }]}>
                 By signing in, you agree to our{' '}
@@ -316,7 +303,6 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   scrollContent: { flexGrow: 1, padding: 24, paddingBottom: 40 },
 
-  // Decorations
   decorations: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   decoOrb: { position: 'absolute', borderRadius: 999 },
   decoOrb1: { width: width * 0.9, height: width * 0.9, top: -width * 0.3, right: -width * 0.3 },
@@ -325,7 +311,6 @@ const styles = StyleSheet.create({
   dotsPattern: { ...StyleSheet.absoluteFillObject },
   dot: { position: 'absolute', borderRadius: 99 },
 
-  // Logo
   logoSection: { alignItems: 'center', marginTop: 20, marginBottom: 32 },
   logoContainer: { position: 'relative', width: 100, height: 100, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   logoRing: { position: 'absolute', width: 100, height: 100, borderRadius: 50, borderWidth: 1, borderStyle: 'dashed' },
@@ -338,12 +323,10 @@ const styles = StyleSheet.create({
   taglineLine: { width: 24, height: 2, borderRadius: 1 },
   tagline: { fontSize: 13, fontWeight: '600', letterSpacing: 0.5 },
 
-  // Welcome
   welcomeSection: { marginBottom: 24 },
   welcomeText: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5, marginBottom: 6 },
   welcomeSubtext: { fontSize: 15, lineHeight: 22 },
 
-  // Form Card
   formCard: { borderRadius: 24, padding: 24, borderWidth: 1, marginBottom: 24, ...Platform.select({ ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.08, shadowRadius: 24 }, android: { elevation: 8 } }) },
   field: { marginBottom: 20 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
@@ -355,33 +338,28 @@ const styles = StyleSheet.create({
   forgotButton: { alignSelf: 'flex-end', marginBottom: 20, marginTop: -8 },
   forgotText: { fontSize: 13, fontWeight: '600' },
 
-  // Login Button
   loginButton: { borderRadius: 16, overflow: 'hidden', ...Platform.select({ ios: { shadowColor: ACCENT.teal, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 16 }, android: { elevation: 8 } }) },
   loginGradient: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 18, gap: 12 },
   loginText: { color: '#ffffff', fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
   loginArrow: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
 
-  // Divider
   dividerContainer: { alignItems: 'center', marginVertical: 28, position: 'relative' },
   dividerLine: { width: '100%', height: 1 },
   dividerBadge: { position: 'absolute', paddingHorizontal: 16, paddingVertical: 4 },
   dividerText: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
 
-  // Register
   registerSection: { alignItems: 'center', marginBottom: 32 },
   registerText: { fontSize: 14, marginBottom: 12 },
   registerButton: { borderRadius: 14, overflow: 'hidden' },
   registerGradient: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 20 },
   registerLink: { fontSize: 15, fontWeight: '700' },
 
-  // Features
   featuresSection: { flexDirection: 'row', gap: 12, marginBottom: 24 },
   featureCard: { flex: 1, borderRadius: 16, padding: 14, alignItems: 'center', gap: 8 },
   featureIconGradient: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   featureTitle: { fontSize: 12, fontWeight: '700' },
   featureDesc: { fontSize: 10, textAlign: 'center' },
 
-  // Footer
   footer: { alignItems: 'center' },
   footerText: { fontSize: 12, textAlign: 'center', lineHeight: 18 },
 });

@@ -10,10 +10,6 @@ interface DebouncedSearchProps extends Omit<TextInputProps, 'onChangeText'> {
   inputStyle?: TextStyle;
 }
 
-/**
- * Debounced search input component
- * Delays onChangeText callback until user stops typing
- */
 export default function DebouncedSearch({
   value,
   onChangeText,
@@ -25,7 +21,6 @@ export default function DebouncedSearch({
   const [localValue, setLocalValue] = useState(value);
   const debouncedOnChange = useDebounce(onChangeText, debounceMs);
 
-  // Update local value when prop changes (e.g., from filter reset)
   useEffect(() => {
     setLocalValue(value);
   }, [value]);

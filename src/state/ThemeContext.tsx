@@ -116,7 +116,6 @@ interface ThemeProviderProps {
 }
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
-  // Default to dark theme
   const [mode, setMode] = useState<'light' | 'dark'>('dark');
 
   const toggleTheme = () => {
@@ -143,4 +142,3 @@ export function useTheme(): ThemeContextType {
   }
   return ctx;
 }
-

@@ -14,7 +14,6 @@ import { ACCENT } from '../../styles/designSystem';
 
 const ROLE_OPTIONS: AppUser['role'][] = ['super-admin', 'admin', 'manager', 'sales_rep', 'data_entry'];
 
-// Skeleton Card
 const SkeletonCard = ({ colors }: { colors: any }) => (
   <View style={[styles.userCard, { backgroundColor: colors.cardBg, borderColor: `${colors.textPrimary}08` }]}>
     <View style={styles.userHeader}>
@@ -48,7 +47,6 @@ export default function UsersScreen() {
 
   const onRefresh = async () => { setRefreshing(true); await refetch(); setRefreshing(false); };
 
-  // Access Denied
   if (!isAdmin) {
     return (
       <ScreenShell>
@@ -121,7 +119,7 @@ export default function UsersScreen() {
 
   return (
     <ScreenShell>
-      {/* Header */}
+      
       <FadeInUp style={styles.header}>
         <View style={styles.headerRow}>
           <View style={styles.headerIconWrapper}>
@@ -184,7 +182,6 @@ export default function UsersScreen() {
         )}
       />
 
-      {/* Edit User Modal */}
       <Modal transparent visible={modalVisible} animationType="fade" onRequestClose={() => setModalVisible(false)}>
         <Pressable style={[styles.modalBackdrop, { backgroundColor: isDark ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.5)' }]} onPress={() => setModalVisible(false)}>
           <Pressable onPress={(e) => e.stopPropagation()}>
@@ -228,7 +225,6 @@ export default function UsersScreen() {
         </Pressable>
       </Modal>
 
-      {/* Change Password Modal */}
       <Modal transparent visible={passwordModalVisible} animationType="fade" onRequestClose={() => setPasswordModalVisible(false)}>
         <Pressable style={[styles.modalBackdrop, { backgroundColor: isDark ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.5)' }]} onPress={() => setPasswordModalVisible(false)}>
           <Pressable onPress={(e) => e.stopPropagation()}>
@@ -258,7 +254,6 @@ export default function UsersScreen() {
         </Pressable>
       </Modal>
 
-      {/* Role Picker Modal */}
       <Modal transparent visible={rolePickerVisible} animationType="fade" onRequestClose={() => setRolePickerVisible(false)} presentationStyle="overFullScreen">
         <Pressable style={[styles.pickerBackdrop, { backgroundColor: isDark ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.5)' }]} onPress={() => setRolePickerVisible(false)}>
           <Pressable onPress={(e) => e.stopPropagation()}>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, Platform, TouchableOpacity, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -6,13 +6,12 @@ import { useTranslation } from 'react-i18next';
 import ScreenShell from '../../components/ScreenShell';
 import FadeInUp from '../../components/FadeInUp';
 import { useTheme } from '../../state/ThemeContext';
-import { useAuditLogs } from '../../hooks/useAuditLogs';
+import { useAuditLogsQuery } from '../../queries/auditLogs/queries';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase, isSupabaseConfigured } from '../../utils/supabase';
 import { AppUser } from '../../types/database';
 import { ACCENT } from '../../styles/designSystem';
 
-// Skeleton Card
 const SkeletonCard = ({ colors }: { colors: any }) => (
   <View style={[styles.logCard, { backgroundColor: colors.cardBg, borderColor: `${colors.textPrimary}08` }]}>
     <View style={[styles.skeletonHeader, { backgroundColor: colors.cardBorder }]} />
@@ -25,7 +24,10 @@ export default function AuditLogScreen() {
   const { colors, isDark } = useTheme();
   const { t } = useTranslation();
   const { appUser } = useAuth();
-  const { logs, loading, loadingMore, hasMore, totalCount, error, refetch, fetchMore } = useAuditLogs();
+  const { data: logsData, isLoading: loading, isFetchingNextPage: loadingMore, hasNextPage: hasMore, fetchNextPage, refetch, error: queryError } = useAuditLogsQuery();
+  const logs = useMemo(() => logsData?.pages.flatMap(page => page.data) ?? [], [logsData]);
+  const totalCount = logsData?.pages[0]?.count ?? null;
+  const error = queryError as Error | null;
   const [refreshing, setRefreshing] = useState(false);
   const [userMap, setUserMap] = useState<Record<string, Pick<AppUser, 'id' | 'full_name' | 'role'>>>({});
 
@@ -123,7 +125,6 @@ export default function AuditLogScreen() {
     return changes;
   };
 
-  // Access Denied
   if (!isAdmin) {
     return (
       <ScreenShell>
@@ -140,7 +141,6 @@ export default function AuditLogScreen() {
     );
   }
 
-  // Error
   if (error) {
     return (
       <ScreenShell>
@@ -185,7 +185,7 @@ export default function AuditLogScreen() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
-        onEndReached={() => { if (hasMore && !loadingMore && !loading) fetchMore(); }}
+        onEndReached={() => { if (hasMore && !loadingMore && !loading) fetchNextPage(); }}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={
           loading ? (

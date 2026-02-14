@@ -14,6 +14,7 @@ import DashboardScreen from '../screens/dashboard/DashboardScreen';
 import CompaniesScreen from '../screens/companies/CompaniesScreen';
 import ContactsScreen from '../screens/contacts/ContactsScreen';
 import QuotesScreen from '../screens/quotes/QuotesScreen';
+import InvoicesScreen from '../screens/invoices/InvoicesScreen';
 import ProductsScreen from '../screens/products/ProductsScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
@@ -28,7 +29,6 @@ import AuditLogScreen from '../screens/admin/AuditLogScreen';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-// Bell icon component (left side)
 function BellIcon() {
   const { colors, isDark } = useTheme();
   const { unreadCount } = useNotifications();
@@ -81,7 +81,6 @@ function BellIcon() {
   );
 }
 
-// Other controls component (right side)
 function OtherControls() {
   const { t, i18n } = useTranslation();
   const currentLang = i18n.language === 'ar' ? 'ar' : 'en';
@@ -93,7 +92,6 @@ function OtherControls() {
 
   return (
     <View style={styles.controlsRow}>
-      {/* Language switcher */}
       <View style={styles.langSwitchRow}>
         <TouchableOpacity
           style={[
@@ -141,7 +139,6 @@ function OtherControls() {
         </TouchableOpacity>
       </View>
 
-      {/* Theme toggle */}
       <TouchableOpacity
         style={[
           styles.themePill,
@@ -172,7 +169,6 @@ function CustomTabBar(props: any) {
   const { i18n } = useTranslation();
   const isRTL = i18n.language === 'ar';
 
-  // Apply RTL styling to the tab bar
   const tabBarProps = isRTL
     ? {
       ...props,
@@ -207,7 +203,6 @@ function MainTabs() {
           color: colors.headerText,
         },
         headerTintColor: colors.headerText,
-        // Bell icon always on the left, other controls on the right
         headerLeft: () => <BellIcon />,
         headerRight: () => <HeaderControls />,
         tabBarStyle: {
@@ -243,6 +238,7 @@ function MainTabs() {
           else if (route.name === 'Companies') iconName = 'business-outline';
           else if (route.name === 'Contacts') iconName = 'people-circle-outline';
           else if (route.name === 'Quotes') iconName = 'document-text-outline';
+          else if (route.name === 'Invoices') iconName = 'receipt-outline';
           else if (route.name === 'Products') iconName = 'cube-outline';
           else if (route.name === 'Settings') iconName = 'settings-outline';
           return <Ionicons name={iconName} size={size} color={color} />;
@@ -279,6 +275,11 @@ function MainTabs() {
         options={{ title: t('tabs.quotes') }}
       />
       <Tab.Screen
+        name="Invoices"
+        component={InvoicesScreen}
+        options={{ title: t('tabs.invoices') }}
+      />
+      <Tab.Screen
         name="Products"
         component={ProductsScreen}
         options={{ title: t('tabs.products') }}
@@ -297,8 +298,6 @@ function AuthNavigator() {
   const { t } = useTranslation();
   const { session, loading } = useAuth();
   const isAuthenticated = !!session;
-
-
 
   if (loading) {
     return (
@@ -479,4 +478,3 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
   },
 });
-
